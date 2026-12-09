@@ -460,6 +460,53 @@
   .card-meta h4 { font-size: 0.81rem; color: #f8fafc; margin-bottom: 2px; }
   .card-meta .req { font-size: 0.66rem; color: #f472b6; font-weight: 800; }
   .stat-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
+  /* Material Requirement Status Pills (Satisfied vs Missing) */
+  .cost-pills {
+    display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 8px 0;
+  }
+  .cost-pill {
+    font-size: 0.67rem; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+    display: inline-flex; align-items: center; gap: 3px;
+  }
+  .cost-pill.ok {
+    background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.55);
+    color: #6ee7b7;
+  }
+  .cost-pill.lack {
+    background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.55);
+    color: #fca5a5;
+  }
+
+  /* Mobile Virtual Joystick & Touch Helpers */
+  #mobileJoystick {
+    position: fixed; bottom: 84px; left: 20px;
+    width: 112px; height: 112px; border-radius: 50%;
+    background: rgba(15, 23, 42, 0.52); border: 2px solid rgba(56, 189, 248, 0.45);
+    z-index: 25; pointer-events: auto; touch-action: none;
+    display: none;
+  }
+  #joystickKnob {
+    position: absolute; top: 50%; left: 50%;
+    width: 44px; height: 44px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, #38bdf8, #0284c7);
+    border: 2px solid #e0f2fe;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+    pointer-events: none;
+  }
+  @media (pointer: coarse), (max-width: 900px) {
+    #mobileJoystick { display: block; }
+    #minimapWrap { bottom: auto; top: 148px; left: 10px; width: 96px; height: 96px; }
+    .bottom-bar { width: 96vw; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; }
+    .cmd-btn { flex-shrink: 0; padding: 6px 8px; }
+  }
+  .slot-drop-mini {
+    position: absolute; bottom: 1px; left: 2px;
+    background: rgba(239, 68, 68, 0.85); color: #fff;
+    border: none; border-radius: 4px; font-size: 0.54rem; font-weight: 900;
+    padding: 0 3px; cursor: pointer; line-height: 1.2;
+  }
+
   .s-badge {
     background: #0f172a; border: 1px solid #1e293b; color: #cbd5e1;
     font-size: 0.66rem; font-weight: 700; padding: 2px 6px; border-radius: 5px;
@@ -514,6 +561,7 @@
 <!-- PLACEMENT MODE BAR -->
 <div id="placeBanner" class="hidden">
   <span id="placeText">건설 위치 클릭 · [R] 회전</span>
+  <button id="btnConfirmPlace" style="background:#059669;">건설 확정</button>
   <button id="btnRotateGhost">회전 [R]</button>
   <button id="btnCancelPlace">취소 [ESC]</button>
 </div>
@@ -662,6 +710,9 @@
     </div>
   </div>
 
+  <!-- MOBILE VIRTUAL JOYSTICK -->
+  <div id="mobileJoystick"><div id="joystickKnob"></div></div>
+
   <!-- MINIMAP -->
   <div id="minimapWrap">
     <canvas id="minimapCanvas" width="128" height="128"></canvas>
@@ -780,42 +831,10 @@
     return terrainGrid[cz * FOG_RES + cx];
   }
 
-  for (let cz = 0; cz < FOG_RES; cz++) {
-    const wz = (cz + 0.5) * CELL_SIZE - HALF_MAP;
-    for (let cx = 0; cx < FOG_RES; cx++) {
-      const wx = (cx + 0.5) * CELL_SIZE - HALF_MAP;
-      const idx = cz * FOG_RES + cx;
-      const dist = Math.hypot(wx, wz);
-
-      const river1X = -15 + Math.sin(wz * 0.085) * 7.5;
-      const river2Z = 16 + Math.cos(wx * 0.085) * 6.5;
-      const inRiver = (Math.abs(wx - river1X) < 2.7 && dist > 6) || (Math.abs(wz - river2Z) < 2.5 && wx > 6);
-
-      const onBridge =
-        (Math.abs(wz) < 2.6 && Math.abs(wx - river1X) < 3.8) ||
-        (Math.abs(wz + 32) < 2.6 && Math.abs(wx - river1X) < 3.8) ||
-        (Math.abs(wx - 22) < 2.6 && Math.abs(wz - river2Z) < 3.8) ||
-        (Math.abs(wx - 46) < 2.6 && Math.abs(wz - river2Z) < 3.8);
-
-      if (onBridge) { terrainGrid[idx] = 3; continue; }
-      if (inRiver) { terrainGrid[idx] = 2; continue; }
-
-      const inInnerRing = (dist >= 21.5 && dist <= 25.5);
-      const inNarrowPass =
-        (Math.abs(wx) < 2.9 && wz < 0) ||
-        (Math.abs(wx) < 2.9 && wz > 0) ||
-        (Math.abs(wz) < 2.9 && wx < 0) ||
-        (Math.abs(wz) < 2.9 && wx > 0);
-
-      const inOuterRing = (dist >= 44.0 && dist <= 47.5);
-      const inOuterPass = (Math.abs(wx - wz) < 5.2) || (Math.abs(wx + wz) < 5.2);
-
-      if ((inInnerRing && !inNarrowPass) || (inOuterRing && !inOuterPass)) {
-        terrainGrid[idx] = 1;
-      } else {
-        terrainGrid[idx] = 0;
-      }
-    }
+  let mapSeed = Math.floor(100000 + Math.random() * 900000);
+  function seededRand(s) {
+    let x = Math.sin(s) * 10000;
+    return x - Math.floor(x);
   }
 
   const groundGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, FOG_RES, FOG_RES);
@@ -824,24 +843,6 @@
   const colorArr = new Float32Array(posAttr.count * 3);
   groundGeo.setAttribute('color', new THREE.BufferAttribute(colorArr, 3));
 
-  for (let vz = 0; vz <= FOG_RES; vz++) {
-    const cz = Math.min(FOG_RES - 1, vz);
-    for (let vx = 0; vx <= FOG_RES; vx++) {
-      const cx = Math.min(FOG_RES - 1, vx);
-      const idx = vz * (FOG_RES + 1) + vx;
-      const t = terrainGrid[cz * FOG_RES + cx];
-      const wx = posAttr.getX(idx);
-      const wz = posAttr.getZ(idx);
-
-      if (t === 1) posAttr.setY(idx, 3.4 + Math.sin(wx * 0.6) * 0.35);
-      else if (t === 2) posAttr.setY(idx, -0.85);
-      else if (t === 3) posAttr.setY(idx, 0.22);
-      else posAttr.setY(idx, Math.hypot(wx, wz) > 7 ? Math.sin(wx * 0.18) * Math.cos(wz * 0.18) * 0.16 : 0);
-
-      colorArr[idx * 3] = 0.015; colorArr[idx * 3 + 1] = 0.02; colorArr[idx * 3 + 2] = 0.04;
-    }
-  }
-  groundGeo.computeVertexNormals();
   const ground = new THREE.Mesh(
     groundGeo,
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.06, flatShading: true })
@@ -850,64 +851,146 @@
   ground.castShadow = true;
   scene.add(ground);
 
-  // Add 3D Cliff Boulders, Ice Waterway Banks & Bridge Posts so Passable vs Blocked boundaries are 100% unmistakable!
   const terrainProps = [];
   const cliffMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92, flatShading: true });
-  const cliffSnowMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
   const riverBorderMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.35, roughness: 0.25 });
   const bridgeRailMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
 
-  for (let cz = 0; cz < FOG_RES; cz++) {
-    const wz = (cz + 0.5) * CELL_SIZE - HALF_MAP;
-    for (let cx = 0; cx < FOG_RES; cx++) {
-      const wx = (cx + 0.5) * CELL_SIZE - HALF_MAP;
-      const t = terrainGrid[cz * FOG_RES + cx];
+  function generateProceduralTerrain(seedVal) {
+    mapSeed = seedVal;
+    for (const tp of terrainProps) scene.remove(tp.mesh);
+    terrainProps.length = 0;
 
-      if (t === 1) {
-        // Check if adjacent to passable snowland (edge of cliff) -> place tall distinct cliff rock wall
-        let isEdge = false;
-        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const ncx = cx + dx, ncz = cz + dz;
-          if (ncx >= 0 && ncx < FOG_RES && ncz >= 0 && ncz < FOG_RES) {
-            if (terrainGrid[ncz * FOG_RES + ncx] !== 1) isEdge = true;
+    const r1Base = -26 + seededRand(seedVal + 1) * 52;
+    const r1Freq = 0.065 + seededRand(seedVal + 2) * 0.04;
+    const r1Amp  = 5.5 + seededRand(seedVal + 3) * 5.5;
+    const r1Phase = seededRand(seedVal + 4) * Math.PI * 2;
+
+    const r2Base = -26 + seededRand(seedVal + 5) * 52;
+    const r2Freq = 0.065 + seededRand(seedVal + 6) * 0.04;
+    const r2Amp  = 5.5 + seededRand(seedVal + 7) * 5.0;
+    const r2Phase = seededRand(seedVal + 8) * Math.PI * 2;
+
+    const b1Z1 = -38 + seededRand(seedVal + 9) * 26;
+    const b1Z2 = 12 + seededRand(seedVal + 10) * 26;
+    const b2X1 = -36 + seededRand(seedVal + 11) * 26;
+    const b2X2 = 14 + seededRand(seedVal + 12) * 28;
+
+    const ring1R = 21 + seededRand(seedVal + 13) * 7;
+    const ring2R = 45 + seededRand(seedVal + 14) * 9;
+    const passAngle = seededRand(seedVal + 15) * Math.PI;
+    const cosA = Math.cos(passAngle), sinA = Math.sin(passAngle);
+
+    for (let cz = 0; cz < FOG_RES; cz++) {
+      const wz = (cz + 0.5) * CELL_SIZE - HALF_MAP;
+      for (let cx = 0; cx < FOG_RES; cx++) {
+        const wx = (cx + 0.5) * CELL_SIZE - HALF_MAP;
+        const idx = cz * FOG_RES + cx;
+        const dist = Math.hypot(wx, wz);
+
+        const river1X = r1Base + Math.sin(wz * r1Freq + r1Phase) * r1Amp;
+        const river2Z = r2Base + Math.cos(wx * r2Freq + r2Phase) * r2Amp;
+        const inRiver = (Math.abs(wx - river1X) < 2.6) || (Math.abs(wz - river2Z) < 2.5 && Math.abs(wx - river1X) > 4.5);
+
+        const onBridge =
+          (Math.abs(wz - b1Z1) < 2.6 && Math.abs(wx - river1X) < 3.8) ||
+          (Math.abs(wz - b1Z2) < 2.6 && Math.abs(wx - river1X) < 3.8) ||
+          (Math.abs(wx - b2X1) < 2.6 && Math.abs(wz - river2Z) < 3.8) ||
+          (Math.abs(wx - b2X2) < 2.6 && Math.abs(wz - river2Z) < 3.8);
+
+        if (onBridge) { terrainGrid[idx] = 3; continue; }
+        if (inRiver) { terrainGrid[idx] = 2; continue; }
+
+        const rotX = wx * cosA - wz * sinA;
+        const rotZ = wx * sinA + wz * cosA;
+
+        const inInnerRing = (dist >= ring1R && dist <= ring1R + 3.8);
+        const inNarrowPass = (Math.abs(rotX) < 3.2) || (Math.abs(rotZ) < 3.2);
+
+        const inOuterRing = (dist >= ring2R && dist <= ring2R + 3.6);
+        const inOuterPass = (Math.abs(rotX - rotZ) < 5.0) || (Math.abs(rotX + rotZ) < 5.0);
+
+        const clusterNoise = Math.sin(wx * 0.09 + seedVal) * Math.cos(wz * 0.09 - seedVal);
+        const inCluster = dist > 16 && clusterNoise > 0.86;
+
+        if ((inInnerRing && !inNarrowPass) || (inOuterRing && !inOuterPass) || inCluster) {
+          terrainGrid[idx] = 1;
+        } else {
+          terrainGrid[idx] = 0;
+        }
+      }
+    }
+
+    for (let vz = 0; vz <= FOG_RES; vz++) {
+      const cz = Math.min(FOG_RES - 1, vz);
+      for (let vx = 0; vx <= FOG_RES; vx++) {
+        const cx = Math.min(FOG_RES - 1, vx);
+        const idx = vz * (FOG_RES + 1) + vx;
+        const t = terrainGrid[cz * FOG_RES + cx];
+        const wx = posAttr.getX(idx);
+        const wz = posAttr.getZ(idx);
+
+        if (t === 1) posAttr.setY(idx, 3.4 + Math.sin(wx * 0.6) * 0.35);
+        else if (t === 2) posAttr.setY(idx, -0.85);
+        else if (t === 3) posAttr.setY(idx, 0.22);
+        else posAttr.setY(idx, Math.sin(wx * 0.18 + seedVal) * Math.cos(wz * 0.18) * 0.16);
+
+        colorArr[idx * 3] = 0.015; colorArr[idx * 3 + 1] = 0.02; colorArr[idx * 3 + 2] = 0.04;
+      }
+    }
+    posAttr.needsUpdate = true;
+    groundGeo.computeVertexNormals();
+
+    for (let cz = 0; cz < FOG_RES; cz++) {
+      const wz = (cz + 0.5) * CELL_SIZE - HALF_MAP;
+      for (let cx = 0; cx < FOG_RES; cx++) {
+        const wx = (cx + 0.5) * CELL_SIZE - HALF_MAP;
+        const t = terrainGrid[cz * FOG_RES + cx];
+
+        if (t === 1) {
+          let isEdge = false;
+          for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const ncx = cx + dx, ncz = cz + dz;
+            if (ncx >= 0 && ncx < FOG_RES && ncz >= 0 && ncz < FOG_RES) {
+              if (terrainGrid[ncz * FOG_RES + ncx] !== 1) isEdge = true;
+            }
           }
-        }
-        if (isEdge || (cx + cz) % 2 === 0) {
-          const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.38, 0), cliffMat);
-          boulder.position.set(wx, 1.85, wz);
-          boulder.scale.set(1.15, 1.55, 1.15);
-          boulder.rotation.y = (cx * 1.3 + cz * 0.7);
-          boulder.castShadow = true; boulder.receiveShadow = true;
-          boulder.visible = false;
-          scene.add(boulder);
-          terrainProps.push({ mesh: boulder, x: wx, z: wz });
-        }
-      } else if (t === 2) {
-        // Ice-blue glowing border markers along river banks adjacent to land
-        let nearLand = false;
-        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const ncx = cx + dx, ncz = cz + dz;
-          if (ncx >= 0 && ncx < FOG_RES && ncz >= 0 && ncz < FOG_RES) {
-            if (terrainGrid[ncz * FOG_RES + ncx] === 0) nearLand = true;
+          if (isEdge || (cx + cz) % 2 === 0) {
+            const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.38, 0), cliffMat);
+            boulder.position.set(wx, 1.85, wz);
+            boulder.scale.set(1.15, 1.55, 1.15);
+            boulder.rotation.y = (cx * 1.3 + cz * 0.7);
+            boulder.castShadow = true; boulder.receiveShadow = true;
+            boulder.visible = false;
+            scene.add(boulder);
+            terrainProps.push({ mesh: boulder, x: wx, z: wz });
           }
+        } else if (t === 2) {
+          let nearLand = false;
+          for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const ncx = cx + dx, ncz = cz + dz;
+            if (ncx >= 0 && ncx < FOG_RES && ncz >= 0 && ncz < FOG_RES) {
+              if (terrainGrid[ncz * FOG_RES + ncx] === 0) nearLand = true;
+            }
+          }
+          if (nearLand) {
+            const bank = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.96, 0.35, CELL_SIZE * 0.96), riverBorderMat);
+            bank.position.set(wx, -0.22, wz);
+            bank.visible = false;
+            scene.add(bank);
+            terrainProps.push({ mesh: bank, x: wx, z: wz });
+          }
+        } else if (t === 3) {
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.98, 0.28, CELL_SIZE * 0.98), bridgeRailMat);
+          deck.position.set(wx, 0.14, wz);
+          deck.receiveShadow = true; deck.visible = false;
+          scene.add(deck);
+          terrainProps.push({ mesh: deck, x: wx, z: wz });
         }
-        if (nearLand) {
-          const bank = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.96, 0.35, CELL_SIZE * 0.96), riverBorderMat);
-          bank.position.set(wx, -0.22, wz);
-          bank.visible = false;
-          scene.add(bank);
-          terrainProps.push({ mesh: bank, x: wx, z: wz });
-        }
-      } else if (t === 3) {
-        // Wooden Bridge Deck & Side Posts so bridges stand out clearly!
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.98, 0.28, CELL_SIZE * 0.98), bridgeRailMat);
-        deck.position.set(wx, 0.14, wz);
-        deck.receiveShadow = true; deck.visible = false;
-        scene.add(deck);
-        terrainProps.push({ mesh: deck, x: wx, z: wz });
       }
     }
   }
+  generateProceduralTerrain(mapSeed);
 
   const rayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const raycaster = new THREE.Raycaster();
@@ -1056,6 +1139,7 @@
     if (!document.getElementById('menuDrawer').classList.contains('hidden')) renderDrawer();
   }
 
+  window.dropSlotByIndex = function(idx) { dropInventorySlot(idx); };
   function dropInventorySlot(slotIdx) {
     if (slotIdx < 0 || slotIdx >= player.bagSlots) return;
     const item = inventory[slotIdx];
@@ -1090,10 +1174,11 @@
           html += `<div class="inv-slot empty" data-slot="${i}"></div>`;
         } else {
           const meta = ITEM_META[s.id];
-          html += `<div class="inv-slot" draggable="true" data-slot="${i}" title="${meta.name} (${s.qty}개) - 드래그하여 버리기">
+          html += `<div class="inv-slot" draggable="true" data-slot="${i}" title="${meta.name} (${s.qty}개) - 드래그 또는 버리기 클릭">
             <span class="slot-qty">${s.qty}</span>
             <span class="slot-icon">${meta.icon}</span>
             <span class="slot-name">${meta.name}</span>
+            <button class="slot-drop-mini" onclick="event.stopPropagation(); dropSlotByIndex(${i});" title="바닥에 버리기">버림</button>
           </div>`;
         }
       }
@@ -1772,11 +1857,13 @@
         document.getElementById('txtRoomState').textContent = `✅ [${roomTitle}] 입장 완료!`;
       }
     } else if (data.type === 'countdown_start') {
+      if (data.mapSeed) generateProceduralTerrain(data.mapSeed);
       spawnBaseX = data.spawnX;
       spawnBaseZ = data.spawnZ;
       runLobbyCountdown(false);
     } else if (data.type === 'start_game') {
       if (!running) {
+        if (data.mapSeed) generateProceduralTerrain(data.mapSeed);
         spawnBaseX = data.spawnX;
         spawnBaseZ = data.spawnZ;
         launchGameSession(false);
@@ -2161,26 +2248,36 @@
     document.getElementById('placeBanner').classList.add('hidden');
   }
 
+  document.getElementById('btnConfirmPlace').addEventListener('click', () => {
+    if (placingBuilding && ghostMesh) {
+      confirmBuildAt(ghostMesh.position.x, ghostMesh.position.z, ghostYaw);
+    }
+  });
   document.getElementById('btnRotateGhost').addEventListener('click', rotateGhost);
   document.getElementById('btnCancelPlace').addEventListener('click', cancelPlacement);
 
-  renderer.domElement.addEventListener('mousemove', e => {
+  function updateGhostFromClientXY(cx, cy) {
     if (!placingBuilding || !ghostMesh) return;
-    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    mouseNDC.x = (cx / window.innerWidth) * 2 - 1;
+    mouseNDC.y = -(cy / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(mouseNDC, camera);
     if (raycaster.ray.intersectPlane(rayPlane, ghostPos)) {
       ghostMesh.position.set(ghostPos.x, 0, ghostPos.z);
     }
-  });
+  }
+
+  renderer.domElement.addEventListener('mousemove', e => updateGhostFromClientXY(e.clientX, e.clientY));
+  renderer.domElement.addEventListener('touchmove', e => {
+    if (placingBuilding && e.touches.length > 0) {
+      updateGhostFromClientXY(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: true });
 
   renderer.domElement.addEventListener('pointerdown', e => {
     if (!running || !placingBuilding || !ghostMesh) return;
     if (e.button === 2) { cancelPlacement(); return; }
-    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(mouseNDC, camera);
-    if (raycaster.ray.intersectPlane(rayPlane, ghostPos)) {
+    updateGhostFromClientXY(e.clientX, e.clientY);
+    if (e.pointerType === 'mouse') {
       confirmBuildAt(ghostPos.x, ghostPos.z, ghostYaw);
     }
   });
@@ -2323,6 +2420,19 @@
 
     const actionFn = mode === 'build' ? `selectBuild('${item.id}')` : `craftItem('${item.id}')`;
 
+    const costPillsHTML = Object.entries(item.cost).map(([k, need]) => {
+      const have = getTotalItemCount(k);
+      const isOk = have >= need;
+      const meta = ITEM_META[k];
+      return `<span class="cost-pill ${isOk ? 'ok' : 'lack'}">${isOk ? '✅' : '❌'} ${meta.icon} ${meta.name} ${have}/${need}</span>`;
+    }).join('');
+
+    if (!isEquipped && unlocked && dayOk) {
+      btnText = hasCost(item.cost)
+        ? `✨ ${mode === 'build' ? '건설하기' : '제작하기'}`
+        : `재료 부족`;
+    }
+
     return `<div class="recipe-card ${unlocked ? '' : 'locked'}">
       <div>
         <div class="card-top">
@@ -2333,6 +2443,7 @@
           </div>
         </div>
         <div class="stat-badges">${item.badges.map(bg => `<span class="s-badge">${bg}</span>`).join('')}</div>
+        <div class="cost-pills">${costPillsHTML}</div>
       </div>
       <button class="${isEquipped ? 'equipped' : ''}" onclick="${actionFn}" ${canAfford ? '' : 'disabled'}>
         ${btnText}
@@ -2855,7 +2966,7 @@
         cdBox.classList.add('hidden');
         document.getElementById('btnLeaveRoom').disabled = false;
         if (asHostInitiator && inRoom) {
-          broadcastNet({ type: 'start_game', spawnX: spawnBaseX, spawnZ: spawnBaseZ });
+          broadcastNet({ type: 'start_game', mapSeed, spawnX: spawnBaseX, spawnZ: spawnBaseZ });
         }
         launchGameSession(false);
       }
@@ -2864,9 +2975,11 @@
 
   document.getElementById('btnRoomStart').addEventListener('click', () => {
     if (!isHost) { showToast('방장만 게임을 시작할 수 있습니다!'); return; }
+    const newSeed = Math.floor(100000 + Math.random() * 900000);
+    generateProceduralTerrain(newSeed);
     pickRandomStartLocation();
     if (inRoom) {
-      broadcastNet({ type: 'countdown_start', spawnX: spawnBaseX, spawnZ: spawnBaseZ });
+      broadcastNet({ type: 'countdown_start', mapSeed: newSeed, spawnX: spawnBaseX, spawnZ: spawnBaseZ });
     }
     runLobbyCountdown(true);
   });
@@ -2874,6 +2987,7 @@
   document.getElementById('btnSoloStart').addEventListener('click', () => {
     inRoom = false;
     isHost = true;
+    generateProceduralTerrain(Math.floor(100000 + Math.random() * 900000));
     launchGameSession(true);
   });
 
@@ -3038,8 +3152,56 @@
       dangerBanner.style.display = 'none';
     }
 
+  // --- MOBILE VIRTUAL JOYSTICK CONTROLLER ---
+  let joyVecX = 0, joyVecZ = 0, joyTouchId = null;
+  const joyEl = document.getElementById('mobileJoystick');
+  const knobEl = document.getElementById('joystickKnob');
+
+  function handleJoyMove(clientX, clientY) {
+    const rect = joyEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.38;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    joyVecX = dx / maxR;
+    joyVecZ = dy / maxR;
+  }
+
+  joyEl.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    handleJoyMove(t.clientX, t.clientY);
+  }, { passive: false });
+
+  joyEl.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === joyTouchId) {
+        handleJoyMove(t.clientX, t.clientY);
+      }
+    }
+  }, { passive: false });
+
+  function resetJoy() {
+    joyTouchId = null;
+    joyVecX = 0;
+    joyVecZ = 0;
+    knobEl.style.transform = 'translate(-50%, -50%)';
+  }
+  joyEl.addEventListener('touchend', resetJoy);
+  joyEl.addEventListener('touchcancel', resetJoy);
+
     // Player Movement
-    let mx = 0, mz = 0;
+    let mx = joyVecX, mz = joyVecZ;
     if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
     if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
     if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
