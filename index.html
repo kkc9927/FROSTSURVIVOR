@@ -589,22 +589,18 @@
 
     /* Compact Joystick, Right Action Pad & Minimap positioned cleanly */
     #mobileJoystick {
-      display: block;
-      width: 88px; height: 88px;
-      bottom: 58px; left: 14px;
+      display: block !important;
+      width: 86px; height: 86px;
+      bottom: 54px; left: 12px;
     }
     #mobileActionPad {
-      display: flex;
+      position: fixed; bottom: 54px; right: 12px;
+      display: flex !important; flex-direction: column; gap: 8px; align-items: flex-end;
+      z-index: 29; pointer-events: auto; touch-action: manipulation;
     }
     #btnAction, #btnPickup {
       display: none;
     }
-    /* Right-Side Mobile Thumb Action Buttons (Attack/Gather & Pickup) */
-  #mobileActionPad {
-    position: fixed; bottom: 56px; right: 14px;
-    display: none; flex-direction: column; gap: 10px; align-items: flex-end;
-    z-index: 28; pointer-events: auto; touch-action: manipulation;
-  }
   .mob-act-btn {
     border-radius: 50%;
     border: 2px solid #38bdf8;
@@ -640,8 +636,9 @@
 
   #joystickKnob { width: 36px; height: 36px; }
     #minimapWrap {
-      top: 96px; left: 6px; bottom: auto;
-      width: 68px; height: 68px; border-radius: 8px;
+      top: 6px; left: 178px; bottom: auto; right: auto;
+      width: 64px; height: 64px; border-radius: 10px;
+      z-index: 22;
     }
 
     /* Compact Bottom Action Bar */
@@ -1594,9 +1591,19 @@
       badges: ['인벤토리 최대 12칸 확장!']
     },
     {
+      id: 'w_hunting_bow', icon: '🏹', cat: 'eq', tier: 1, slot: 'weapon', name: '설원 사냥꾼 활', req: 'workbench',
+      cost: { plank: 4, leather: 2 }, stats: { atk: 44, gather: 1, range: 13.5, ranged: true },
+      badges: ['원거리 화살 (13.5m)', '공격력 44']
+    },
+    {
       id: 'w_iron_axe', icon: '🪓', cat: 'eq', tier: 1, slot: 'weapon', name: '강철 전투 도끼', req: 'workbench',
-      cost: { plank: 5, brick: 4, leather: 2 }, stats: { atk: 54, gather: 2 },
+      cost: { plank: 5, brick: 4, leather: 2 }, stats: { atk: 54, gather: 2, range: 2.9 },
       badges: ['공격력 54', '채집량 2배']
+    },
+    {
+      id: 'w_crossbow', icon: '🎯', cat: 'eq', tier: 2, slot: 'weapon', name: '중형 강철 석궁', req: 'smeltery',
+      cost: { plank: 6, iron: 3, leather: 2 }, stats: { atk: 74, gather: 1, range: 16.5, ranged: true },
+      badges: ['원거리 관통 볼트 (16.5m)', '공격력 74']
     },
     {
       id: 'a_leather_coat', icon: '🧥', cat: 'eq', tier: 1, slot: 'armor', name: '두꺼운 가죽 방한복', req: 'workbench',
@@ -1610,8 +1617,8 @@
     },
     {
       id: 'w_spear', icon: '🔱', cat: 'eq', tier: 3, slot: 'weapon', name: '용사냥꾼 미늘창', req: 'forge',
-      cost: { plank: 6, iron: 5, leather: 3 }, stats: { atk: 88, gather: 2, range: 3.6 },
-      badges: ['공격력 88', '긴 사거리 3.6m']
+      cost: { plank: 6, iron: 5, leather: 3 }, stats: { atk: 92, gather: 2, range: 3.8 },
+      badges: ['공격력 92', '긴 사거리 3.8m']
     },
     {
       id: 'a_bear_armor', icon: '🐻', cat: 'eq', tier: 3, slot: 'armor', name: '설원 곰 모피 중갑', req: 'forge',
@@ -1798,24 +1805,243 @@
     return { mesh: group, x, z, type: 'berry', hp: 1 };
   }
 
-  // Player Model
-  const playerGroup = new THREE.Group();
-  const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 1.15, 8), new THREE.MeshStandardMaterial({ color: 0x1d4ed8 }));
-  bodyMesh.position.y = 0.65; bodyMesh.castShadow = true; playerGroup.add(bodyMesh);
-  const cloakMesh = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.14, 6, 10), new THREE.MeshStandardMaterial({ color: 0x78350f }));
-  cloakMesh.rotation.x = Math.PI / 2; cloakMesh.position.y = 1.15; playerGroup.add(cloakMesh);
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfed7aa }));
-  headMesh.position.y = 1.42; headMesh.castShadow = true; playerGroup.add(headMesh);
-  const hoodMesh = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x1e3a8a }));
-  hoodMesh.position.y = 1.65; playerGroup.add(hoodMesh);
-  const weaponPivot = new THREE.Group();
-  weaponPivot.position.set(0.45, 0.95, 0.1);
-  const axeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
-  axeHandle.rotation.x = Math.PI / 2; axeHandle.position.z = 0.35;
-  const axeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.34), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75 }));
-  axeBlade.position.set(0, 0.1, 0.75);
-  weaponPivot.add(axeHandle, axeBlade);
-  playerGroup.add(weaponPivot);
+  // Dynamic 3D Character Visual Builder (Weapons, Armor, Backpack, Relic)
+  function buildWeapon3DMesh(wepId) {
+    const wg = new THREE.Group();
+    if (wepId === 'w_hunting_bow') {
+      // Curved Wooden Hunting Bow + Bowstring + Ready Arrow
+      const bowArc = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.045, 6, 14, Math.PI * 0.92),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 })
+      );
+      bowArc.rotation.y = Math.PI / 2;
+      bowArc.rotation.z = -Math.PI * 0.46;
+      bowArc.position.set(0, 0.05, 0.35);
+      const stringMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, 1.22, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      stringMesh.position.set(0, 0.05, 0.32);
+      const arrowShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.95, 5),
+        new THREE.MeshStandardMaterial({ color: 0xd97706 })
+      );
+      arrowShaft.rotation.x = Math.PI / 2;
+      arrowShaft.position.set(0, 0.05, 0.55);
+      const arrowTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.06, 0.18, 4),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 })
+      );
+      arrowTip.rotation.x = Math.PI / 2;
+      arrowTip.position.set(0, 0.05, 1.05);
+      wg.add(bowArc, stringMesh, arrowShaft, arrowTip);
+    } else if (wepId === 'w_crossbow') {
+      // Heavy Steel Crossbow
+      const stock = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.14, 1.05),
+        new THREE.MeshStandardMaterial({ color: 0x451a03 })
+      );
+      stock.position.set(0, 0, 0.42);
+      const prod = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.07, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 })
+      );
+      prod.position.set(0, 0.04, 0.85);
+      const boltTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.06, 0.22, 4),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      boltTip.rotation.x = Math.PI / 2;
+      boltTip.position.set(0, 0.08, 1.02);
+      wg.add(stock, prod, boltTip);
+    } else if (wepId === 'w_spear') {
+      // Long Dragon-Hunter Halberd / Spear
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.05, 2.05, 6),
+        new THREE.MeshStandardMaterial({ color: 0x78350f })
+      );
+      shaft.rotation.x = Math.PI / 2;
+      shaft.position.set(0, 0.05, 0.65);
+      const spearHead = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.52, 4),
+        new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.35, metalness: 0.85 })
+      );
+      spearHead.rotation.x = Math.PI / 2;
+      spearHead.position.set(0, 0.05, 1.78);
+      const crossGuard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.07, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 })
+      );
+      crossGuard.position.set(0, 0.05, 1.50);
+      wg.add(shaft, spearHead, crossGuard);
+    } else if (wepId === 'w_frost_blade') {
+      // Glowing Frost-Flame Rune Greatblade
+      const hilt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 0.45, 6),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b })
+      );
+      hilt.rotation.x = Math.PI / 2;
+      hilt.position.set(0, 0.05, 0.15);
+      const guard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.10, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85 })
+      );
+      guard.position.set(0, 0.05, 0.38);
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.24, 1.45),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.85, metalness: 0.6 })
+      );
+      blade.position.set(0, 0.05, 1.12);
+      wg.add(hilt, guard, blade);
+    } else if (wepId === 'w_iron_axe') {
+      // Double-bitted Steel Battleaxe
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1.35, 6),
+        new THREE.MeshStandardMaterial({ color: 0x451a03 })
+      );
+      handle.rotation.x = Math.PI / 2;
+      handle.position.set(0, 0.05, 0.45);
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.56, 0.42),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.88, roughness: 0.2 })
+      );
+      blade.position.set(0, 0.08, 0.92);
+      wg.add(handle, blade);
+    } else {
+      // Default Rusty Hatchet
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6),
+        new THREE.MeshStandardMaterial({ color: 0x78350f })
+      );
+      handle.rotation.x = Math.PI / 2;
+      handle.position.z = 0.35;
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.36, 0.34),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65 })
+      );
+      blade.position.set(0, 0.1, 0.75);
+      wg.add(handle, blade);
+    }
+    return wg;
+  }
+
+  function createCharacterVisualRig(baseColorHex = 0x1d4ed8) {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 1.15, 8), new THREE.MeshStandardMaterial({ color: baseColorHex }));
+    body.position.y = 0.65; body.castShadow = true; group.add(body);
+
+    const cloak = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.14, 6, 10), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+    cloak.rotation.x = Math.PI / 2; cloak.position.y = 1.15; group.add(cloak);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfed7aa }));
+    head.position.y = 1.42; head.castShadow = true; group.add(head);
+
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.45, 8), new THREE.MeshStandardMaterial({ color: baseColorHex }));
+    hood.position.y = 1.65; group.add(hood);
+
+    // Shoulder Pauldrons (appear on upgraded armors)
+    const pauldronL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+    pauldronL.position.set(-0.46, 1.12, 0);
+    pauldronL.visible = false;
+    const pauldronR = pauldronL.clone();
+    pauldronR.position.x = 0.46;
+    group.add(pauldronL, pauldronR);
+
+    // 3D Backpack on Back (appears when Leather Bag or Expedition Bag is crafted)
+    const bagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.64, 0.34), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 }));
+    bagMesh.position.set(0, 0.82, -0.42);
+    bagMesh.castShadow = true;
+    bagMesh.visible = false;
+    group.add(bagMesh);
+
+    // Relic Visual (Boots / Floating Flame Amulet Orb)
+    const relicOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+    relicOrb.position.set(-0.55, 1.55, 0.2);
+    relicOrb.visible = false;
+    group.add(relicOrb);
+
+    const wepPivot = new THREE.Group();
+    wepPivot.position.set(0.45, 0.95, 0.1);
+    wepPivot.add(buildWeapon3DMesh('basic'));
+    group.add(wepPivot);
+
+    group.userData = {
+      baseColor: baseColorHex, body, cloak, hood, pauldronL, pauldronR, bagMesh, relicOrb, wepPivot,
+      lastWep: 'basic', lastArm: 'basic', lastBag: 4, lastRel: ''
+    };
+    return group;
+  }
+
+  function applyCharacterAppearance(rig, wepId, armId, bagSlots, relId) {
+    const u = rig.userData;
+    if (!u) return;
+
+    // 1. Weapon Mesh Swap
+    if (u.lastWep !== wepId) {
+      u.lastWep = wepId;
+      while (u.wepPivot.children.length > 0) u.wepPivot.remove(u.wepPivot.children[0]);
+      u.wepPivot.add(buildWeapon3DMesh(wepId));
+    }
+
+    // 2. Armor Appearance Swap
+    if (u.lastArm !== armId) {
+      u.lastArm = armId;
+      if (armId === 'a_leather_coat') {
+        u.body.material.color.setHex(0x78350f);
+        u.cloak.material.color.setHex(0xb45309);
+        u.hood.material.color.setHex(0x92400e);
+        u.pauldronL.visible = false;
+        u.pauldronR.visible = false;
+      } else if (armId === 'a_bear_armor') {
+        u.body.material.color.setHex(0x451a03);
+        u.cloak.material.color.setHex(0xd6d3d1);
+        u.hood.material.color.setHex(0x57534e);
+        u.pauldronL.material.color.setHex(0x78350f);
+        u.pauldronR.material.color.setHex(0x78350f);
+        u.pauldronL.visible = true;
+        u.pauldronR.visible = true;
+      } else if (armId === 'a_rune_plate') {
+        u.body.material.color.setHex(0x0369a1);
+        u.cloak.material.color.setHex(0xfacc15);
+        u.hood.material.color.setHex(0x38bdf8);
+        u.pauldronL.material.color.setHex(0xfde047);
+        u.pauldronR.material.color.setHex(0xfde047);
+        u.pauldronL.visible = true;
+        u.pauldronR.visible = true;
+      } else {
+        u.body.material.color.setHex(u.baseColor);
+        u.cloak.material.color.setHex(0x78350f);
+        u.hood.material.color.setHex(u.baseColor);
+        u.pauldronL.visible = false;
+        u.pauldronR.visible = false;
+      }
+    }
+
+    // 3. Backpack Appearance Swap
+    if (u.lastBag !== bagSlots) {
+      u.lastBag = bagSlots;
+      if (bagSlots >= 12) {
+        u.bagMesh.visible = true;
+        u.bagMesh.scale.set(1.25, 1.25, 1.25);
+        u.bagMesh.material.color.setHex(0x0284c7);
+      } else if (bagSlots >= 8) {
+        u.bagMesh.visible = true;
+        u.bagMesh.scale.set(1.0, 1.0, 1.0);
+        u.bagMesh.material.color.setHex(0x92400e);
+      } else {
+        u.bagMesh.visible = false;
+      }
+    }
+
+    // 4. Relic Visual
+    if (u.lastRel !== (relId || '')) {
+      u.lastRel = relId || '';
+      u.relicOrb.visible = relId === 'r_flame_amulet';
+    }
+  }
+
+  const playerGroup = createCharacterVisualRig(0x1d4ed8);
+  const weaponPivot = playerGroup.userData.wepPivot;
   scene.add(playerGroup);
 
   // --- 8. GAME STATE ---
@@ -1904,15 +2130,7 @@
   let myVote = 'normal';
 
   function createRemotePlayerMesh(colorHex) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 1.15, 8), new THREE.MeshStandardMaterial({ color: colorHex }));
-    body.position.y = 0.65; body.castShadow = true; g.add(body);
-    const cloak = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.14, 6, 10), new THREE.MeshStandardMaterial({ color: 0x78350f }));
-    cloak.rotation.x = Math.PI / 2; cloak.position.y = 1.15; g.add(cloak);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfed7aa }));
-    head.position.y = 1.42; head.castShadow = true; g.add(head);
-    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.45, 8), new THREE.MeshStandardMaterial({ color: colorHex }));
-    hood.position.y = 1.65; g.add(hood);
+    const g = createCharacterVisualRig(colorHex);
     scene.add(g);
     return g;
   }
@@ -2162,6 +2380,7 @@
           p.mesh.position.set(p.x, 0, p.z);
           p.mesh.rotation.y = p.yaw;
           p.mesh.visible = !p.dead && getFogStateAt(p.x, p.z) >= 1;
+          applyCharacterAppearance(p.mesh, data.wepId || 'basic', data.armId || 'basic', data.bagSlots || 4, data.relId || '');
         }
       }
     } else if (data.type === 'build_sync') {
@@ -2890,20 +3109,21 @@
       player.bagSlots = Math.max(player.bagSlots, r.stats.slots);
       player.bagName = r.name.split(' (')[0];
       renderInventoryUI();
-      showToast(`🎒 [${r.name}] 제작 완료! 인벤토리가 ${player.bagSlots}칸으로 확장되었습니다!`);
+      applyCharacterAppearance(playerGroup, player.weapon.id, player.armor.id, player.bagSlots, player.relic ? player.relic.id : '');
+      showToast(`🎒 [${r.name}] 제작 완료! 등 뒤에 배낭이 장착되고 인벤토리가 ${player.bagSlots}칸으로 확장되었습니다!`);
     } else if (r.slot === 'weapon') {
       player.weapon = { id: r.id, name: r.name, icon: r.icon, ...r.stats };
-      axeBlade.material.color.setHex(r.id === 'w_frost_blade' ? 0x38bdf8 : 0xf8fafc);
-      axeBlade.scale.set(1.2, 1.35, 1.35);
-      showToast(`⚔️ [${r.name}] 제작 및 장착 완료!`);
+      applyCharacterAppearance(playerGroup, player.weapon.id, player.armor.id, player.bagSlots, player.relic ? player.relic.id : '');
+      showToast(`${r.icon} [${r.name}] 제작 및 장착 완료!`);
     } else if (r.slot === 'armor') {
       player.armor = { id: r.id, name: r.name, icon: r.icon, ...r.stats };
       player.maxHp = r.stats.maxHp;
       player.hp = Math.min(player.maxHp, player.hp + 60);
-      cloakMesh.material.color.setHex(r.id === 'a_rune_plate' ? 0x38bdf8 : 0xf8fafc);
-      showToast(`🧥 [${r.name}] 제작 및 장착 완료!`);
+      applyCharacterAppearance(playerGroup, player.weapon.id, player.armor.id, player.bagSlots, player.relic ? player.relic.id : '');
+      showToast(`🧥 [${r.name}] 제작 및 장착 완료! 외형이 업그레이드되었습니다!`);
     } else if (r.slot === 'relic') {
       player.relic = { id: r.id, name: r.name, icon: r.icon, ...r.stats };
+      applyCharacterAppearance(playerGroup, player.weapon.id, player.armor.id, player.bagSlots, player.relic ? player.relic.id : '');
       showToast(`💍 [${r.name}] 제작 및 장착 완료!`);
     }
     if (r.cat === 'mat') showToast(`✨ [${r.name}] 조합 완료!`);
@@ -3021,6 +3241,24 @@
     }
     if (hitBeast) {
       player.yaw = Math.atan2(hitBeast.x - player.x, hitBeast.z - player.z);
+      if (player.weapon.ranged) {
+        // Fire 3D Arrow or Crossbow Bolt!
+        const isCrossbow = player.weapon.id === 'w_crossbow';
+        const arrowProj = new THREE.Mesh(
+          new THREE.ConeGeometry(isCrossbow ? 0.14 : 0.11, isCrossbow ? 0.65 : 0.55, 5),
+          new THREE.MeshBasicMaterial({ color: isCrossbow ? 0x38bdf8 : 0xfde047 })
+        );
+        arrowProj.rotation.x = Math.PI / 2;
+        arrowProj.position.set(player.x, 1.05, player.z);
+        arrowProj.lookAt(hitBeast.x, 0.7, hitBeast.z);
+        scene.add(arrowProj);
+        projectiles.push({
+          mesh: arrowProj, target: hitBeast, spd: isCrossbow ? 32 : 25,
+          dmg: atkPower, splash: 0, slow: isCrossbow ? 1.2 : 0, isPlayerShot: true
+        });
+        return;
+      }
+
       hitBeast.hp -= atkPower;
       hitBeast.fleeTimer = 1.4;
       const nx = hitBeast.x + Math.sin(player.yaw) * 0.85;
@@ -3493,6 +3731,7 @@
           type: 'state', isHost,
           x: player.x, z: player.z, yaw: player.yaw,
           hp: player.hp, maxHp: player.maxHp, dead: player.dead,
+          wepId: player.weapon.id, armId: player.armor.id, bagSlots: player.bagSlots, relId: player.relic ? player.relic.id : '',
           day: isHost ? day : undefined,
           isNight: isHost ? isNight : undefined,
           phaseTimer: isHost ? phaseTimer : undefined
@@ -3689,6 +3928,7 @@
       playerGroup.position.z = player.z;
       playerGroup.rotation.y = player.yaw;
 
+      if (playerGroup.userData.relicOrb.visible) { playerGroup.userData.relicOrb.rotation.y += dt * 3.5; }
       if (player.swingTimer > 0) {
         player.swingTimer -= dt;
         weaponPivot.rotation.x = Math.sin((1 - player.swingTimer / 0.26) * Math.PI) * 1.4;
@@ -3756,15 +3996,19 @@
           : [p.target];
         for (const targetBeast of hitList) {
           targetBeast.hp -= p.dmg;
+          if (p.isPlayerShot) targetBeast.fleeTimer = 1.4;
           if (p.slow > 0) targetBeast.slowTimer = p.slow;
           if (targetBeast.hp <= 0 && beasts.includes(targetBeast)) {
             scene.remove(targetBeast.mesh);
             beasts.splice(beasts.indexOf(targetBeast), 1);
             spawnGroundDrop('rawMeat', targetBeast.meat, targetBeast.x, targetBeast.z);
-            if (Math.random() < targetBeast.leatherChance) {
-              spawnGroundDrop('leather', targetBeast.leatherQty, targetBeast.x, targetBeast.z);
-            }
+            const gotL = Math.random() < targetBeast.leatherChance ? targetBeast.leatherQty : 0;
+            if (gotL > 0) spawnGroundDrop('leather', gotL, targetBeast.x, targetBeast.z);
             player.kills++;
+            if (p.isPlayerShot) {
+              const lMsg = gotL > 0 ? ` (가죽 +${gotL} 드랍!)` : '';
+              showToast(`${targetBeast.icon} ${targetBeast.label} 원거리 명중 사냥!${lMsg} [E]로 주우세요!`);
+            }
           }
         }
         scene.remove(p.mesh); projectiles.splice(i, 1);
@@ -3978,7 +4222,7 @@
     document.getElementById('barHunger').style.width = `${Math.max(0, player.hunger)}%`;
     document.getElementById('txtHunger').textContent = Math.ceil(player.hunger);
 
-    document.getElementById('eqWep').textContent = `🪓 ${player.weapon.name}`;
+    document.getElementById('eqWep').textContent = `${player.weapon.icon || '🪓'} ${player.weapon.name}`;
     document.getElementById('eqArm').textContent = `🧥 ${player.armor.name}`;
     document.getElementById('eqBag').textContent = `🎒 ${player.bagName} (${player.bagSlots}칸)`;
     document.getElementById('eqAcc').textContent = player.relic ? `${player.relic.icon} ${player.relic.name}` : `💍 장신구 없음`;
