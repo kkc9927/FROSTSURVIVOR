@@ -1577,8 +1577,10 @@
 
   let mapSeed = Math.floor(100000 + Math.random() * 900000);
   function seededRand(s) {
-    let x = Math.sin(s) * 10000;
-    return x - Math.floor(x);
+    let t = (s >>> 0) + 0x6D2B79F5;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
   const groundGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, FOG_RES, FOG_RES);
@@ -3189,6 +3191,128 @@
         SoundEngine.playVictoryFanfare();
         document.getElementById('heliBannerText').textContent = '🛫 전원 탑승 완료! 혹한의 설원을 탈출합니다!';
       }
+    } else if (data.type === 'phase_sync') {
+      if (!isHost) {
+        const wasNight = isNight;
+        day = data.day;
+        isNight = !!data.isNight;
+        phaseTimer = data.phaseTimer;
+        if (!wasNight && isNight) {
+          SoundEngine.playNightHowl();
+          showToast(`🌙 ${day}일차 밤입니다! 협곡 길목을 막은 성벽 뒤에서 야수들을 막아내세요.`);
+        } else if (wasNight && !isNight) {
+          showToast(day === TARGET_DAYS
+            ? `📡 ${TARGET_DAYS}일차 아침! STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
+            : `☀️ DAY ${day} 아침이 밝았습니다!`);
+        }
+      }
+    } else if (data.type === 'tower_shot') {
+      if (!isHost) {
+        const targetB = beasts.find(b => b.id === data.bId);
+        if (targetB) {
+          SoundEngine.playTowerShot(data.tId);
+          const bolt = new THREE.Mesh(
+            new THREE.SphereGeometry(data.splash > 0 ? 0.28 : 0.16, 6, 6),
+            new THREE.MeshBasicMaterial({ color: data.col })
+          );
+          bolt.position.set(data.sx, 3.2, data.sz);
+          scene.add(bolt);
+          projectiles.push({ mesh: bolt, target: targetB, spd: 26, dmg: 0, splash: 0, slow: 0 });
+        }
+      }
+    } else if (data.type === 'req_world_sync') {
+      if (isHost && running) {
+        sendFullWorldSnapshot();
+      }
+    } else if (data.type === 'world_reconcile') {
+      if (!isHost && running) {
+        // 1. Reconcile Resources (add all Host resources by exact ID & coordinates, and remove harvested ones)
+        if (Array.isArray(data.resList)) {
+          const validRes = new Set();
+          for (const sr of data.resList) {
+            validRes.add(sr.id);
+            if (!resources.some(r => r.id === sr.id)) {
+              const node = sr.type === 'tree' ? createPineTree(sr.x, sr.z)
+                : (sr.type === 'rock' ? createRock(sr.x, sr.z)
+                : (sr.type === 'crystal' ? createCrystalNode(sr.x, sr.z)
+                : createBerryBush(sr.x, sr.z)));
+              registerResourceNode(node, sr.id);
+            }
+          }
+          for (let i = resources.length - 1; i >= 0; i--) {
+            if (!validRes.has(resources[i].id)) {
+              scene.remove(resources[i].mesh);
+              resources.splice(i, 1);
+            }
+          }
+        }
+        // 1b. Reconcile Initial & Active Beasts List
+        if (Array.isArray(data.beastList)) {
+          const validBeasts = new Set();
+          for (const sb of data.beastList) {
+            validBeasts.add(sb.id);
+            let lb = beasts.find(x => x.id === sb.id);
+            if (!lb) {
+              spawnBeast(sb.x, sb.z, sb.kind, !sb.passive, sb.id, sb.hp, sb.maxHp);
+            } else {
+              lb.tx = sb.x; lb.tz = sb.z; lb.hp = sb.hp; lb.maxHp = sb.maxHp;
+            }
+          }
+          for (let i = beasts.length - 1; i >= 0; i--) {
+            if (!validBeasts.has(beasts[i].id)) {
+              scene.remove(beasts[i].mesh);
+              beasts.splice(i, 1);
+            }
+          }
+        }
+        // 2. Reconcile Structures (add missing structures, sync HP, remove destroyed ones)
+        if (Array.isArray(data.structs)) {
+          const validStructs = new Set();
+          for (const ss of data.structs) {
+            validStructs.add(ss.uid);
+            let localS = structures.find(x => x.uid === ss.uid);
+            if (!localS) {
+              const mesh = buildStructureMesh(ss.id, false);
+              mesh.position.set(ss.x, 0, ss.z);
+              mesh.rotation.y = ss.yaw;
+              scene.add(mesh);
+              localS = {
+                uid: ss.uid, id: ss.id, name: ss.name, mesh, x: ss.x, z: ss.z, yaw: ss.yaw,
+                isBlocker: ss.isBlocker, hp: ss.hp, maxHp: ss.maxHp, sight: ss.sight, cd: 0, prodTimer: 0
+              };
+              structures.push(localS);
+              if (ss.id === 'rescue_beacon') triggerRescueHelicopterEvent(ss.x, ss.z);
+            } else {
+              localS.hp = ss.hp;
+            }
+          }
+          for (let i = structures.length - 1; i >= 0; i--) {
+            if (!validStructs.has(structures[i].uid)) {
+              scene.remove(structures[i].mesh);
+              structures.splice(i, 1);
+            }
+          }
+        }
+        // 3. Reconcile Ground Drops (add missing drops, sync quantities, remove picked-up drops)
+        if (Array.isArray(data.drops)) {
+          const validDrops = new Set();
+          for (const sd of data.drops) {
+            validDrops.add(sd.dropId);
+            const localD = groundItems.find(x => x.dropId === sd.dropId);
+            if (!localD) {
+              spawnGroundDrop(sd.id, sd.qty, sd.x, sd.z, { dropId: sd.dropId, x: sd.x, z: sd.z });
+            } else {
+              localD.qty = sd.qty;
+            }
+          }
+          for (let i = groundItems.length - 1; i >= 0; i--) {
+            if (!validDrops.has(groundItems[i].dropId)) {
+              scene.remove(groundItems[i].mesh);
+              groundItems.splice(i, 1);
+            }
+          }
+        }
+      }
     } else if (data.type === 'game_end_sync') {
       if (running) {
         document.getElementById('heliBanner').classList.add('hidden');
@@ -3414,6 +3538,7 @@
     document.getElementById('voteOverlay').classList.add('hidden');
     if (broadcast && isHost) {
       broadcastNet({ type: 'vote_done', diff: selectedDiffKey });
+      sendFullWorldSnapshot();
     }
     showToast(`🗳️ 난이도 투표 확정: [${diffCfg.label}] 모드로 생존을 시작합니다!`);
   }
@@ -3504,6 +3629,36 @@
     };
   }
 
+  function sendFullWorldSnapshot() {
+    if (!inRoom || !isHost) return;
+    broadcastNet({
+      type: 'world_reconcile',
+      fullSync: true,
+      resList: resources.map(r => ({
+        id: r.id, type: r.type,
+        x: Math.round(r.x * 100) / 100,
+        z: Math.round(r.z * 100) / 100
+      })),
+      structs: structures.map(s => ({
+        uid: s.uid, id: s.id, name: s.name,
+        x: s.x, z: s.z, yaw: s.yaw,
+        isBlocker: s.isBlocker, hp: Math.ceil(s.hp), maxHp: s.maxHp, sight: s.sight
+      })),
+      drops: groundItems.map(gi => ({
+        dropId: gi.dropId, id: gi.id, qty: gi.qty,
+        x: Math.round(gi.x * 100) / 100,
+        z: Math.round(gi.z * 100) / 100
+      })),
+      beastList: beasts.map(b => ({
+        id: b.id, kind: b.kind,
+        x: Math.round(b.x * 100) / 100,
+        z: Math.round(b.z * 100) / 100,
+        hp: Math.ceil(b.hp), maxHp: b.maxHp,
+        passive: b.passive
+      }))
+    });
+  }
+
   function initWorld(repick = true) {
     if (repick) pickRandomStartLocation();
     const rng = makeSeededRng(mapSeed + 9973);
@@ -3515,6 +3670,12 @@
     tryAddToInventory('wood', diffCfg.startWood);
     tryAddToInventory('stone', diffCfg.startStone);
     tryAddToInventory('cookedMeat', diffCfg.startMeat);
+
+    // In multiplayer, ONLY Host generates world resources & wild animals, then sends exact coordinates to Guests!
+    if (inRoom && !isHost) {
+      broadcastNet({ type: 'req_world_sync' });
+      return;
+    }
 
     const scatter = (count, minDistFromBase, creator) => {
       let placed = 0, tries = 0;
@@ -3560,6 +3721,10 @@
         spawnBeast(bx, bz, wildKinds[spawnedWild % wildKinds.length], false);
         spawnedWild++;
       }
+    }
+
+    if (inRoom && isHost) {
+      sendFullWorldSnapshot();
     }
   }
 
@@ -4739,6 +4904,7 @@
   }
 
   let netSyncTimer = 0;
+  let reconcileTimer = 1.5;
   let labelUiTimer = 0;
   function update(dt) {
     // Handle In-Game Difficulty Vote Countdown
@@ -4806,43 +4972,47 @@
       }
     }
 
-    phaseTimer -= dt;
-    if (phaseTimer <= 0) {
-      if (!isNight) {
-        isNight = true;
-        phaseTimer = NIGHT_LEN;
-        nightWaveSpawned = 0;
-        nightSpawnTimer = 1.5;
-        SoundEngine.playNightHowl();
-        showToast(`🌙 ${day}일차 밤입니다! 협곡 길목을 막은 성벽 뒤에서 야수들을 막아내세요.`);
-      } else {
-        isNight = false;
-        day++;
-        phaseTimer = DAY_LEN;
-        if (resources.length < 85) {
-          for (let i = 0; i < 14; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const dist = 16 + Math.random() * 46;
-            const rx = (Math.random() - 0.5) * 160, rz = (Math.random() - 0.5) * 160;
-            if (getTerrainAt(rx, rz) === 0) {
-              const rType = i % 4 === 0 ? 'tree' : (i % 4 === 1 ? 'rock' : (i % 4 === 2 ? 'crystal' : 'berry'));
-              const node = rType === 'tree' ? createPineTree(rx, rz) : (rType === 'rock' ? createRock(rx, rz) : (rType === 'crystal' ? createCrystalNode(rx, rz) : createBerryBush(rx, rz)));
-              registerResourceNode(node);
-              if (inRoom && isHost) broadcastNet({ type: 'res_spawn', resId: node.id, rType, x: rx, z: rz });
+    if (!inRoom || isHost) {
+      phaseTimer -= dt;
+      if (phaseTimer <= 0) {
+        if (!isNight) {
+          isNight = true;
+          phaseTimer = NIGHT_LEN;
+          nightWaveSpawned = 0;
+          nightSpawnTimer = 1.5;
+          if (inRoom && isHost) broadcastNet({ type: 'phase_sync', day, isNight: true, phaseTimer });
+          SoundEngine.playNightHowl();
+          showToast(`🌙 ${day}일차 밤입니다! 협곡 길목을 막은 성벽 뒤에서 야수들을 막아내세요.`);
+        } else {
+          isNight = false;
+          day++;
+          phaseTimer = DAY_LEN;
+          if (inRoom && isHost) broadcastNet({ type: 'phase_sync', day, isNight: false, phaseTimer });
+          if (resources.length < 85) {
+            for (let i = 0; i < 14; i++) {
+              const rx = (Math.random() - 0.5) * 160, rz = (Math.random() - 0.5) * 160;
+              if (getTerrainAt(rx, rz) === 0) {
+                const rType = i % 4 === 0 ? 'tree' : (i % 4 === 1 ? 'rock' : (i % 4 === 2 ? 'crystal' : 'berry'));
+                const node = rType === 'tree' ? createPineTree(rx, rz) : (rType === 'rock' ? createRock(rx, rz) : (rType === 'crystal' ? createCrystalNode(rx, rz) : createBerryBush(rx, rz)));
+                registerResourceNode(node);
+                if (inRoom && isHost) broadcastNet({ type: 'res_spawn', resId: node.id, rType, x: rx, z: rz });
+              }
             }
           }
-        }
-        if ((!inRoom || isHost) && beasts.filter(b => b.passive).length < 8) {
-          for (let i = 0; i < 3; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const rx = Math.cos(a) * (15 + Math.random() * 30), rz = Math.sin(a) * (15 + Math.random() * 30);
-            if (canWalkAt(rx, rz)) spawnBeast(rx, rz, i % 2 === 0 ? 'rabbit' : 'stag', false);
+          if (beasts.filter(b => b.passive).length < 8) {
+            for (let i = 0; i < 3; i++) {
+              const a = Math.random() * Math.PI * 2;
+              const rx = Math.cos(a) * (15 + Math.random() * 30), rz = Math.sin(a) * (15 + Math.random() * 30);
+              if (canWalkAt(rx, rz)) spawnBeast(rx, rz, i % 2 === 0 ? 'rabbit' : 'stag', false);
+            }
           }
+          showToast(day === TARGET_DAYS
+            ? `📡 ${TARGET_DAYS}일차 아침! STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
+            : `☀️ DAY ${day} 아침이 밝았습니다!`);
         }
-        showToast(day === TARGET_DAYS
-          ? `📡 ${TARGET_DAYS}일차 아침! STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
-          : `☀️ DAY ${day} 아침이 밝았습니다!`);
       }
+    } else {
+      phaseTimer = Math.max(0.1, phaseTimer - dt);
     }
 
     if (isNight && (!inRoom || isHost)) {
@@ -4898,27 +5068,29 @@
       gi.mesh.children[0].rotation.y += dt * 2.0;
     }
 
-    // Automatic Resource Production Buildings
-    for (const s of structures) {
-      if (s.id === 'lumber_mill') {
-        s.prodTimer += dt;
-        if (s.prodTimer >= 12) {
-          s.prodTimer = 0;
-          giveOrDropItem('wood', 3, s.x, s.z + 1.5);
-          giveOrDropItem('plank', 1, s.x, s.z + 1.5);
-        }
-      } else if (s.id === 'quarry') {
-        s.prodTimer += dt;
-        if (s.prodTimer >= 12) {
-          s.prodTimer = 0;
-          giveOrDropItem('stone', 3, s.x, s.z + 1.5);
-          giveOrDropItem('brick', 1, s.x, s.z + 1.5);
-        }
-      } else if (s.id === 'greenhouse') {
-        s.prodTimer += dt;
-        if (s.prodTimer >= 14) {
-          s.prodTimer = 0;
-          giveOrDropItem('cookedMeat', 2, s.x, s.z + 1.5);
+    // Automatic Resource Production Buildings (Host authoritative in co-op; drops directly to shared ground)
+    if (!inRoom || isHost) {
+      for (const s of structures) {
+        if (s.id === 'lumber_mill') {
+          s.prodTimer += dt;
+          if (s.prodTimer >= 12) {
+            s.prodTimer = 0;
+            spawnGroundDrop('wood', 3, s.x, s.z + 1.5);
+            spawnGroundDrop('plank', 1, s.x, s.z + 1.5);
+          }
+        } else if (s.id === 'quarry') {
+          s.prodTimer += dt;
+          if (s.prodTimer >= 12) {
+            s.prodTimer = 0;
+            spawnGroundDrop('stone', 3, s.x, s.z + 1.5);
+            spawnGroundDrop('brick', 1, s.x, s.z + 1.5);
+          }
+        } else if (s.id === 'greenhouse') {
+          s.prodTimer += dt;
+          if (s.prodTimer >= 14) {
+            s.prodTimer = 0;
+            spawnGroundDrop('cookedMeat', 2, s.x, s.z + 1.5);
+          }
         }
       }
     }
@@ -5104,6 +5276,16 @@
       }
     }
 
+
+    // Periodic Full World Reconciliation (Host -> Guests every 1.5s)
+    if (inRoom && isHost) {
+      reconcileTimer -= dt;
+      if (reconcileTimer <= 0) {
+        reconcileTimer = 1.5;
+        sendFullWorldSnapshot();
+      }
+    }
+
     // Update Subtle 3D Snowfall / Blizzard Atmosphere
     updateSnowfall(dt, camera.position.x - camOffset.x, camera.position.z - camOffset.z, isNight);
 
@@ -5120,34 +5302,39 @@
       victory: false
     });
 
-    // Defensive Towers Auto-Fire (Drops loot on ground upon kill!)
-    for (const s of structures) {
-      if (!['watchtower', 'flame_tower', 'ballista_tower', 'tesla_tower'].includes(s.id)) continue;
-      s.cd -= dt;
-      const cfg = {
-        watchtower:     { range: 14, cd: 0.90, dmg: 32,  col: 0x38bdf8, splash: 0,   slow: 0 },
-        flame_tower:    { range: 11, cd: 1.15, dmg: 44,  col: 0xf97316, splash: 3.2, slow: 0 },
-        ballista_tower: { range: 19, cd: 0.80, dmg: 78,  col: 0xc084fc, splash: 0,   slow: 0 },
-        tesla_tower:    { range: 18, cd: 0.75, dmg: 110, col: 0x7dd3fc, splash: 3.8, slow: 2.5 }
-      }[s.id];
+    // Defensive Towers Auto-Fire (Host authoritative in co-op, synced via `tower_shot`)
+    if (!inRoom || isHost) {
+      for (const s of structures) {
+        if (!['watchtower', 'flame_tower', 'ballista_tower', 'tesla_tower'].includes(s.id)) continue;
+        s.cd -= dt;
+        const cfg = {
+          watchtower:     { range: 14, cd: 0.90, dmg: 32,  col: 0x38bdf8, splash: 0,   slow: 0 },
+          flame_tower:    { range: 11, cd: 1.15, dmg: 44,  col: 0xf97316, splash: 3.2, slow: 0 },
+          ballista_tower: { range: 19, cd: 0.80, dmg: 78,  col: 0xc084fc, splash: 0,   slow: 0 },
+          tesla_tower:    { range: 18, cd: 0.75, dmg: 110, col: 0x7dd3fc, splash: 3.8, slow: 2.5 }
+        }[s.id];
 
-      if (s.cd <= 0 && beasts.length > 0) {
-        let near = null, nd = cfg.range;
-        for (const b of beasts) {
-          if (b.passive) continue;
-          const d = Math.hypot(b.x - s.x, b.z - s.z);
-          if (d < nd) { nd = d; near = b; }
-        }
-        if (near) {
-          s.cd = cfg.cd;
-          SoundEngine.playTowerShot(s.id);
-          const bolt = new THREE.Mesh(
-            new THREE.SphereGeometry(cfg.splash > 0 ? 0.28 : 0.16, 6, 6),
-            new THREE.MeshBasicMaterial({ color: cfg.col })
-          );
-          bolt.position.set(s.x, 3.2, s.z);
-          scene.add(bolt);
-          projectiles.push({ mesh: bolt, target: near, spd: 26, dmg: cfg.dmg, splash: cfg.splash, slow: cfg.slow });
+        if (s.cd <= 0 && beasts.length > 0) {
+          let near = null, nd = cfg.range;
+          for (const b of beasts) {
+            if (b.passive) continue;
+            const d = Math.hypot(b.x - s.x, b.z - s.z);
+            if (d < nd) { nd = d; near = b; }
+          }
+          if (near) {
+            s.cd = cfg.cd;
+            if (inRoom && isHost) {
+              broadcastNet({ type: 'tower_shot', tId: s.id, sx: s.x, sz: s.z, bId: near.id, col: cfg.col, splash: cfg.splash }, true);
+            }
+            SoundEngine.playTowerShot(s.id);
+            const bolt = new THREE.Mesh(
+              new THREE.SphereGeometry(cfg.splash > 0 ? 0.28 : 0.16, 6, 6),
+              new THREE.MeshBasicMaterial({ color: cfg.col })
+            );
+            bolt.position.set(s.x, 3.2, s.z);
+            scene.add(bolt);
+            projectiles.push({ mesh: bolt, target: near, spd: 26, dmg: cfg.dmg, splash: cfg.splash, slow: cfg.slow });
+          }
         }
       }
     }
