@@ -1509,6 +1509,11 @@
       badges: ['12초마다 원목+3 · 판자+1']
     },
     {
+      id: 'quarry', icon: '⛏️', cat: 'tech', tier: 2, name: '자동 채광소', req: 'workbench',
+      cost: { plank: 8, brick: 4 }, sight: 7,
+      badges: ['12초마다 원석+3 · 벽돌+1']
+    },
+    {
       id: 'forge', icon: '⚒️', cat: 'tech', tier: 3, name: 'STEP 3. 강철 대장간', req: 'smeltery',
       cost: { plank: 8, brick: 10, iron: 4 }, sight: 8,
       badges: ['필수 3단계 건물', '대형배낭·미늘창·발리스타 해금']
@@ -1668,6 +1673,13 @@
       house.position.y = 0.8; house.castShadow = !isGhost; g.add(house);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.1, 4), wrapMat(isGreen ? 0x7dd3fc : 0x451a03));
       roof.position.y = 2.15; roof.rotation.y = Math.PI / 4; g.add(roof);
+    } else if (typeId === 'quarry') {
+      const rig = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.4, 2.1), wrapMat(0x475569));
+      rig.position.y = 0.7; rig.castShadow = !isGhost; g.add(rig);
+      const derrick = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.2, 4), wrapMat(0x1e293b, 0.4, 0.6));
+      derrick.position.set(0, 2.3, 0); derrick.castShadow = !isGhost; g.add(derrick);
+      const rockPile = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), wrapMat(0x94a3b8));
+      rockPile.position.set(0.9, 0.55, 0.8); g.add(rockPile);
     } else if (typeId === 'arcane_lab') {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 2.2, 8), wrapMat(0x312e81));
       base.position.y = 1.1; base.castShadow = !isGhost; g.add(base);
@@ -2667,7 +2679,7 @@
       scene.add(mesh);
 
       const hpMap = {
-        workbench: 240, cooking_pot: 220, smeltery: 320, lumber_mill: 340,
+        workbench: 240, cooking_pot: 220, smeltery: 320, lumber_mill: 340, quarry: 360,
         forge: 380, greenhouse: 320, arcane_lab: 420,
         wood_wall: 280, stone_wall: 750, steel_wall: 1500,
         watchtower: 340, flame_tower: 420, ballista_tower: 520, tesla_tower: 640,
@@ -3585,6 +3597,13 @@
           s.prodTimer = 0;
           giveOrDropItem('wood', 3, s.x, s.z + 1.5);
           giveOrDropItem('plank', 1, s.x, s.z + 1.5);
+        }
+      } else if (s.id === 'quarry') {
+        s.prodTimer += dt;
+        if (s.prodTimer >= 12) {
+          s.prodTimer = 0;
+          giveOrDropItem('stone', 3, s.x, s.z + 1.5);
+          giveOrDropItem('brick', 1, s.x, s.z + 1.5);
         }
       } else if (s.id === 'greenhouse') {
         s.prodTimer += dt;
