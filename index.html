@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>겨울나기 서바이벌 2.5D - 공개 대기방 목록 & 3초 카운트다운 v15</title>
+<title>FROST SURVIVOR (혹한에서 살아남기)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body {
@@ -125,6 +125,64 @@
   .room-item:last-child { margin-bottom: 0; }
   .room-item-info strong { color: #e0f2fe; display: block; font-size: 0.79rem; }
   .room-item-info span { color: #94a3b8; font-size: 0.67rem; }
+  /* Dedicated Room Management Popup Modal */
+  #roomModal {
+    position: fixed; inset: 0;
+    background: rgba(3, 5, 11, 0.86);
+    backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 60; padding: 16px;
+  }
+  .room-modal-card {
+    background: linear-gradient(165deg, #111b30, #080d1a);
+    border: 2px solid #38bdf8; border-radius: 18px;
+    padding: 22px; width: 100%; max-width: 480px;
+    box-shadow: 0 24px 65px rgba(0,0,0,0.92);
+    text-align: center;
+  }
+  .rm-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #1e2d4a; padding-bottom: 10px; margin-bottom: 12px;
+  }
+  .rm-title { font-size: 1.12rem; font-weight: 900; color: #e0f2fe; text-align: left; }
+  .rm-sub { font-size: 0.72rem; color: #38bdf8; font-weight: 700; display: block; margin-top: 2px; }
+  .rm-count-pill {
+    background: #17253e; border: 1px solid #38bdf8; color: #fde047;
+    padding: 4px 10px; border-radius: 99px; font-size: 0.78rem; font-weight: 900;
+  }
+  .rm-slot-list {
+    display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
+  }
+  .rm-slot {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #0d1526; border: 1.5px solid #283b5e; border-radius: 10px;
+    padding: 10px 12px; font-size: 0.82rem;
+  }
+  .rm-slot.filled { border-color: #38bdf8; background: #13203b; }
+  .rm-slot.empty { border-style: dashed; opacity: 0.55; }
+  .rm-slot-left { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #f8fafc; }
+  .rm-kick-btn {
+    background: rgba(239, 68, 68, 0.18); border: 1px solid #ef4444; color: #fca5a5;
+    border-radius: 6px; padding: 3px 8px; font-size: 0.68rem; font-weight: 800; cursor: pointer;
+  }
+  .rm-kick-btn:hover { background: #ef4444; color: #fff; }
+  .rm-actions {
+    display: flex; gap: 8px; margin-top: 10px;
+  }
+  .btn-leave-room {
+    flex: 1; padding: 12px; border: 1.5px solid #ef4444; border-radius: 12px;
+    background: rgba(185, 28, 28, 0.25); color: #fca5a5;
+    font-size: 0.90rem; font-weight: 900; cursor: pointer;
+  }
+  .btn-leave-room:hover { background: #dc2626; color: #fff; }
+  .btn-rm-start {
+    flex: 2; padding: 12px; border: none; border-radius: 12px;
+    background: linear-gradient(90deg, #0284c7, #ea580c);
+    color: #fff; font-size: 0.95rem; font-weight: 900; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(2, 132, 199, 0.45);
+  }
+  .btn-rm-start:disabled { opacity: 0.5; cursor: not-allowed; }
+
   .countdown-box {
     margin-top: 8px; padding: 10px; border-radius: 10px;
     background: rgba(234, 88, 12, 0.22); border: 1.5px solid #fb923c;
@@ -463,24 +521,24 @@
 <!-- START LOBBY -->
 <div id="startOverlay" class="overlay">
   <div class="card">
-    <div class="title">겨울나기 서바이벌 2.5D · 인벤토리 & 가방 에디션</div>
-    <div class="subtitle">슬롯형 인벤토리 & 가방 확장 · 바닥 드랍 아이템 줍기 [E] · 드래그로 바닥 버리기</div>
+    <div class="title">❄️ FROST SURVIVOR (혹한에서 살아남기)</div>
+    <div class="subtitle">끝없는 설원의 10일 · 꺼져가는 불씨를 지키고 요새를 세워 혹한의 밤을 버텨내라</div>
     <div class="guide-grid">
       <div class="guide-item">
-        <strong>1. 슬롯 인벤토리 & 가방 확장</strong>
-        처음에는 <b>기본 주머니(4칸)</b>만 사용할 수 있습니다. 작업대와 대장간에서 <b>가죽 배낭(8칸) · 대형 탐험 배낭(12칸)</b>을 만들어 소지 칸을 넓히세요!
+        <strong>🔥 불씨 사수 & 극한 생존</strong>
+        해가 지면 살을 에는 한파와 굶주림이 찾아옵니다. <b>모닥불의 불꽃</b>을 유지하고 사냥으로 식량을 확보해 체온과 허기를 지키세요.
       </div>
       <div class="guide-item">
-        <strong>2. 바닥 드랍 & 줍기 버튼 [E]</strong>
-        나무를 베거나 사냥하면 아이템이 <b>바닥에 3D로 떨어집니다.</b> 가까이 다가가 <b>[줍기 (E)]</b> 버튼을 눌러 인벤토리에 담으세요.
+        <strong>🏰 협곡 요새 & 성벽 방어선</strong>
+        얼어붙은 강과 절벽 협곡의 길목을 <b>방어 성벽과 자동 포탑</b>으로 봉쇄해 밤마다 몰려오는 늑대와 설원 곰의 습격을 막아내세요.
       </div>
       <div class="guide-item">
-        <strong>3. 드래그하여 바닥에 버리기</strong>
-        인벤토리가 꽉 찼을 때는 슬롯의 아이템을 <b>마우스로 드래그</b>해 바닥 버리기 영역(또는 3D 화면 바깥)으로 끌어놓으면 바닥에 떨어집니다.
+        <strong>🎒 탐색 · 채집 & 배낭 확장</strong>
+        바닥에 떨어진 전리품을 <b>[E]</b>로 회수하고, 작업대와 대장간에서 <b>탐험 배낭(최대 12칸)과 방한 장비</b>를 제작해 더 깊은 설원을 개척하세요.
       </div>
       <div class="guide-item">
-        <strong>4. 협곡 성벽 길막 & 5단계 테크</strong>
-        얼음 강과 절벽 협곡을 활용해 성벽으로 길목을 막고, <b>STEP 1~5 로드맵</b>을 따라 10일차에 구조 신호탑을 완공하세요!
+        <strong>📡 5단계 문명 재건 & 최종 탈출</strong>
+        작업대부터 고대 마력 공방까지 <b>STEP 1~5 테크트리</b>를 완성하고, <b>10일차에 구조 신호탄 탑</b>을 점화해 동료들과 함께 생환하세요!
       </div>
     </div>
     <div class="mp-box">
@@ -490,7 +548,7 @@
       </div>
       <div class="mp-row">
         <input class="mp-input" id="inpNick" placeholder="내 닉네임" maxlength="12" value="생존자" style="max-width:130px;" />
-        <input class="mp-input" id="inpRoomTitle" placeholder="방 제목 (예: 같이 겨울나기 하실분!)" maxlength="20" />
+        <input class="mp-input" id="inpRoomTitle" placeholder="방 제목 (예: 혹한에서 함께 살아남기!)" maxlength="20" />
         <button class="mp-btn" id="btnCreateRoom">👑 방 만들기</button>
       </div>
 
@@ -502,15 +560,33 @@
       </div>
 
       <div class="room-status" style="margin-top:8px;">
-        <span id="txtRoomState">솔로 대기 중 (혼자 바로 시작하거나 방에 입장 가능)</span>
-        <span id="txtPlayerCount">인원: 1 / 4명</span>
+        <span id="txtRoomState">솔로 모드 대기 중 (또는 방 만들기/입장)</span>
+        <span id="txtPlayerCount">최대 4인 협동</span>
       </div>
-      <div class="player-badges" id="lobbyPlayerList">
-        <span class="p-badge">👑 나 (대기 중)</span>
-      </div>
-      <div id="lobbyCountdownBox" class="countdown-box hidden">⏳ 게임 시작까지 3초...</div>
     </div>
-    <button class="btn-start" id="btnStart">게임 시작 (3초 카운트다운 후 출격)</button>
+    <button class="btn-start" id="btnSoloStart">혼자서 바로 시작하기 (솔로 플레이)</button>
+  </div>
+</div>
+
+<!-- ROOM MANAGEMENT POPUP MODAL (Opens when creating or joining a room) -->
+<div id="roomModal" class="hidden">
+  <div class="room-modal-card">
+    <div class="rm-header">
+      <div>
+        <div class="rm-title" id="rmModalTitle">🔥 대기방 이름</div>
+        <span class="rm-sub" id="rmModalSub">Metered TURN 연결 활성 · 참가자 입장 대기 중</span>
+      </div>
+      <div class="rm-count-pill" id="rmCountPill">1 / 4명</div>
+    </div>
+
+    <div class="rm-slot-list" id="rmSlotList"></div>
+
+    <div id="rmCountdownBox" class="countdown-box hidden">⏳ 게임 시작까지 3초...</div>
+
+    <div class="rm-actions">
+      <button class="btn-leave-room" id="btnLeaveRoom">🚪 방 나가기</button>
+      <button class="btn-rm-start" id="btnRoomStart">🚀 게임 시작 (3초 카운트)</button>
+    </div>
   </div>
 </div>
 
@@ -1453,7 +1529,7 @@
 
   const myId = 'P_' + Math.random().toString(36).slice(2, 8);
   let myNick = '생존자';
-  let roomTitle = '혹한의 설원 생존방';
+  let roomTitle = 'FROST SURVIVOR 생존방';
   let roomCode = '';
   let isHost = true;
   let inRoom = false;
@@ -1496,20 +1572,104 @@
     }
   }
 
+  function openRoomModal() {
+    document.getElementById('roomModal').classList.remove('hidden');
+    document.getElementById('rmModalTitle').textContent = `🔥 ${roomTitle}`;
+    document.getElementById('rmModalSub').textContent = isHost
+      ? `내가 방장입니다 · 다른 유저들이 대기방 목록에서 입장할 수 있습니다`
+      : `방장의 게임 시작을 기다리는 중입니다 (Metered TURN 연결됨)`;
+    updateLobbyRosterUI();
+  }
+
+  function closeRoomModal() {
+    document.getElementById('roomModal').classList.add('hidden');
+    document.getElementById('rmCountdownBox').classList.add('hidden');
+  }
+
   function updateLobbyRosterUI() {
     const total = 1 + peers.size;
-    document.getElementById('txtPlayerCount').textContent = `인원: ${total} / ${MAX_PLAYERS}명`;
-    const list = document.getElementById('lobbyPlayerList');
-    let html = `<span class="p-badge">${isHost ? '👑' : '🧑'} ${myNick} (나)</span>`;
-    for (const p of peers.values()) {
-      html += `<span class="p-badge">${p.isHost ? '👑' : '🧑'} ${p.nick}</span>`;
+    document.getElementById('txtPlayerCount').textContent = inRoom ? `인원: ${total} / ${MAX_PLAYERS}명` : `최대 4인 협동`;
+    document.getElementById('rmCountPill').textContent = `${total} / ${MAX_PLAYERS}명`;
+
+    // Render 4 player slots inside the Room Management Popup
+    const slotList = document.getElementById('rmSlotList');
+    if (slotList) {
+      const members = [
+        { id: myId, nick: `${myNick} (나)`, isHost, isSelf: true, color: '#38bdf8' }
+      ];
+      for (const p of peers.values()) {
+        members.push({ id: p.id, nick: p.nick, isHost: p.isHost, isSelf: false, color: '#4ade80' });
+      }
+
+      let html = '';
+      for (let i = 0; i < MAX_PLAYERS; i++) {
+        const m = members[i];
+        if (m) {
+          const kickBtn = (isHost && !m.isSelf)
+            ? `<button class="rm-kick-btn" onclick="kickGuest('${m.id}')">내보내기</button>`
+            : `<span style="font-size:0.70rem; color:#4ade80; font-weight:800;">● 준비완료</span>`;
+          html += `<div class="rm-slot filled">
+            <div class="rm-slot-left">
+              <span>${m.isHost ? '👑' : '🧑'}</span>
+              <span>${m.nick}</span>
+            </div>
+            ${kickBtn}
+          </div>`;
+        } else {
+          html += `<div class="rm-slot empty">
+            <div class="rm-slot-left"><span>⬜</span><span>빈 슬롯 (참가자 대기 중...)</span></div>
+            <span style="font-size:0.68rem; color:#64748b;">입장 가능</span>
+          </div>`;
+        }
+      }
+      slotList.innerHTML = html;
     }
-    list.innerHTML = html;
-    document.getElementById('btnStart').disabled = !isHost;
-    document.getElementById('btnStart').textContent = isHost
-      ? `게임 시작 (${total}인 출격 · 난이도 투표)`
-      : `방장이 게임을 시작할 때까지 대기 중...`;
+
+    const startBtn = document.getElementById('btnRoomStart');
+    if (startBtn) {
+      startBtn.disabled = !isHost;
+      startBtn.textContent = isHost
+        ? `🚀 게임 시작 (${total}인 출격 · 3초 카운트)`
+        : `⏳ 방장이 시작할 때까지 대기 중...`;
+    }
   }
+
+  window.kickGuest = function(peerId) {
+    if (!isHost) return;
+    const p = peers.get(peerId);
+    if (!p) return;
+    if (p.conn && p.conn.open) {
+      try { p.conn.send({ type: 'kicked', sender: myId, room: roomCode }); } catch (e) {}
+      setTimeout(() => { try { p.conn.close(); } catch (e) {} }, 150);
+    }
+    peers.delete(peerId);
+    updateLobbyRosterUI();
+    showToast(`🚫 [${p.nick}] 님을 대기방에서 내보냈습니다.`);
+  };
+
+  function leaveCurrentRoom(notifyMsg = '🚪 대기방에서 나왔습니다.') {
+    if (startCountdownTimer) {
+      clearInterval(startCountdownTimer);
+      startCountdownTimer = null;
+    }
+    if (inRoom) {
+      broadcastNet({ type: 'peer_left', isHost });
+    }
+    destroyPeerInstance();
+    inRoom = false;
+    isHost = true;
+    roomCode = '';
+    gameStartedFlag = false;
+    closeRoomModal();
+    updateLobbyRosterUI();
+    document.getElementById('txtRoomState').textContent = '솔로 모드 대기 중 (또는 방 만들기/입장)';
+    showToast(notifyMsg);
+    setTimeout(scanPublicRooms, 300);
+  }
+
+  document.getElementById('btnLeaveRoom').addEventListener('click', () => {
+    leaveCurrentRoom(isHost ? '🚪 방을 해산하고 로비로 나왔습니다.' : '🚪 대기방에서 나왔습니다.');
+  });
 
   function registerPeer(peerId, peerNick, peerIsHost = false, conn = null) {
     if (!peerId || peerId === myId) return;
@@ -1591,11 +1751,25 @@
         }
       }
     } else if (data.type === 'room_full') {
-      showToast('⚠️ 방 인원이 가득 찼거나 이미 게임이 시작되었습니다!');
+      leaveCurrentRoom('⚠️ 방 인원이 가득 찼거나 이미 게임이 시작되었습니다!');
+    } else if (data.type === 'kicked') {
+      leaveCurrentRoom('🚫 방장에 의해 대기방에서 퇴장되었습니다.');
+    } else if (data.type === 'peer_left') {
+      if (data.isHost && !isHost && !running) {
+        leaveCurrentRoom('⚠️ 방장이 대기방을 나가 방이 종료되었습니다.');
+      } else if (peers.has(data.sender)) {
+        const leftPeer = peers.get(data.sender);
+        if (leftPeer.mesh) scene.remove(leftPeer.mesh);
+        peers.delete(data.sender);
+        updateLobbyRosterUI();
+        showToast(`🚪 [${leftPeer.nick}] 님이 나갔습니다.`);
+      }
     } else if (data.type === 'welcome') {
       registerPeer(data.sender, data.nick, data.isHost, srcConn);
       if (!isHost) {
-        document.getElementById('txtRoomState').textContent = `✅ [${data.title || roomCode}] 입장 완료! 방장 시작 대기중`;
+        roomTitle = data.title || roomTitle;
+        document.getElementById('rmModalTitle').textContent = `🔥 ${roomTitle}`;
+        document.getElementById('txtRoomState').textContent = `✅ [${roomTitle}] 입장 완료!`;
       }
     } else if (data.type === 'countdown_start') {
       spawnBaseX = data.spawnX;
@@ -1677,7 +1851,8 @@
           </div>
           <span style="color:#4ade80; font-weight:900; font-size:0.74rem;">대기중</span>
         </div>`;
-      showToast(`👑 대기방 [${roomTitle}] 개설! 다른 유저들이 목록에서 입장할 수 있습니다.`);
+      openRoomModal();
+      showToast(`👑 대기방 [${roomTitle}] 개설 완료!`);
     });
 
     p.on('connection', conn => {
@@ -1701,7 +1876,7 @@
     }
     destroyPeerInstance();
     myNick = document.getElementById('inpNick').value.trim() || '방장';
-    roomTitle = document.getElementById('inpRoomTitle').value.trim() || `${myNick}의 겨울나기 방`;
+    roomTitle = document.getElementById('inpRoomTitle').value.trim() || `${myNick}의 혹한 생존방`;
     document.getElementById('txtRoomState').textContent = '⏳ 공개 대기방 개설 중...';
     tryClaimLobbySlot(0);
   });
@@ -1772,6 +1947,7 @@
     inRoom = true;
     updateLobbyRosterUI();
     document.getElementById('txtRoomState').textContent = `⏳ [${titleStr}] 방에 입장 중...`;
+    openRoomModal();
 
     peerInstance = new Peer({ config: METERED_ICE_CONFIG });
     peerInstance.on('open', () => {
@@ -2647,6 +2823,7 @@
   // --- 13. MAIN LOOP ---
   function launchGameSession(asHostStarter = true) {
     myNick = document.getElementById('inpNick').value.trim() || '생존자';
+    closeRoomModal();
     document.getElementById('startOverlay').classList.add('hidden');
     document.getElementById('hud').classList.remove('hidden');
     if (asHostStarter) pickRandomStartLocation();
@@ -2660,8 +2837,9 @@
   function runLobbyCountdown(asHostInitiator = true) {
     if (startCountdownTimer) return;
     gameStartedFlag = true;
-    document.getElementById('btnStart').disabled = true;
-    const cdBox = document.getElementById('lobbyCountdownBox');
+    document.getElementById('btnRoomStart').disabled = true;
+    document.getElementById('btnLeaveRoom').disabled = true;
+    const cdBox = document.getElementById('rmCountdownBox');
     cdBox.classList.remove('hidden');
 
     let sec = 3;
@@ -2675,6 +2853,7 @@
         clearInterval(startCountdownTimer);
         startCountdownTimer = null;
         cdBox.classList.add('hidden');
+        document.getElementById('btnLeaveRoom').disabled = false;
         if (asHostInitiator && inRoom) {
           broadcastNet({ type: 'start_game', spawnX: spawnBaseX, spawnZ: spawnBaseZ });
         }
@@ -2683,13 +2862,19 @@
     }, 1000);
   }
 
-  document.getElementById('btnStart').addEventListener('click', () => {
+  document.getElementById('btnRoomStart').addEventListener('click', () => {
     if (!isHost) { showToast('방장만 게임을 시작할 수 있습니다!'); return; }
     pickRandomStartLocation();
     if (inRoom) {
       broadcastNet({ type: 'countdown_start', spawnX: spawnBaseX, spawnZ: spawnBaseZ });
     }
     runLobbyCountdown(true);
+  });
+
+  document.getElementById('btnSoloStart').addEventListener('click', () => {
+    inRoom = false;
+    isHost = true;
+    launchGameSession(true);
   });
 
   let lastTime = performance.now();
