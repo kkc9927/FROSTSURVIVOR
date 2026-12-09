@@ -752,6 +752,11 @@
   <button id="btnCancelPlace">취소 [ESC]</button>
 </div>
 
+<!-- RESCUE HELICOPTER BOARDING BANNER -->
+<div id="heliBanner" class="hidden" style="position:fixed; top:84px; left:50%; transform:translateX(-50%); background:linear-gradient(90deg,#0284c7,#059669); border:2px solid #fde047; color:#fff; padding:9px 20px; border-radius:999px; font-size:0.84rem; font-weight:900; z-index:36; box-shadow:0 8px 25px rgba(0,0,0,0.75); text-align:center;">
+  <span id="heliBannerText">🚁 구조 신호 수신! 구조 헬리콥터가 착륙 지점으로 접근 중입니다...</span>
+</div>
+
 <!-- START LOBBY -->
 <div id="startOverlay" class="overlay">
   <div class="card">
@@ -1378,6 +1383,15 @@
   }
 
   function pickupNearestGroundItem() {
+    if (rescueHeli && rescueHeli.state === 'landed' && !rescueHeli.boardedLocal && !player.dead) {
+      const dh = Math.hypot(player.x - rescueHeli.padX, player.z - rescueHeli.padZ);
+      if (dh < 4.5) {
+        rescueHeli.boardedLocal = true;
+        playerGroup.visible = false;
+        showToast('🚁 구조 헬리콥터에 탑승했습니다!');
+        return;
+      }
+    }
     let best = null, bestD = 3.2;
     for (const gi of groundItems) {
       const d = Math.hypot(gi.x - player.x, gi.z - player.z);
@@ -1600,8 +1614,8 @@
     },
     {
       id: 'w_hunting_bow', icon: '🏹', cat: 'eq', tier: 1, slot: 'weapon', name: '설원 사냥꾼 활', req: 'workbench',
-      cost: { plank: 4, leather: 2 }, stats: { atk: 44, gather: 1, range: 13.5, ranged: true },
-      badges: ['원거리 화살 (13.5m)', '공격력 44']
+      cost: { plank: 4, leather: 2 }, stats: { atk: 38, gather: 1, range: 7.2, cd: 0.52, ranged: true },
+      badges: ['원거리 화살 (7.2m)', '공격력 38', '사격 쿨타임 0.52초']
     },
     {
       id: 'w_iron_axe', icon: '🪓', cat: 'eq', tier: 1, slot: 'weapon', name: '강철 전투 도끼', req: 'workbench',
@@ -1610,8 +1624,8 @@
     },
     {
       id: 'w_crossbow', icon: '🎯', cat: 'eq', tier: 2, slot: 'weapon', name: '중형 강철 석궁', req: 'smeltery',
-      cost: { plank: 6, iron: 3, leather: 2 }, stats: { atk: 74, gather: 1, range: 16.5, ranged: true },
-      badges: ['원거리 관통 볼트 (16.5m)', '공격력 74']
+      cost: { plank: 6, iron: 3, leather: 2 }, stats: { atk: 62, gather: 1, range: 9.2, cd: 0.65, ranged: true },
+      badges: ['원거리 볼트 (9.2m)', '공격력 62', '장전 쿨타임 0.65초']
     },
     {
       id: 'a_leather_coat', icon: '🧥', cat: 'eq', tier: 1, slot: 'armor', name: '두꺼운 가죽 방한복', req: 'workbench',
@@ -1653,73 +1667,223 @@
   // --- 7. 3D MESH BUILDERS ---
   function buildStructureMesh(typeId, isGhost = false) {
     const g = new THREE.Group();
-    const wrapMat = (hex, rough = 0.85, metal = 0.1) => {
+    const wrapMat = (hex, rough = 0.82, metal = 0.12, emissiveHex = 0x000000, emissiveInt = 0) => {
       if (isGhost) {
         return new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.52 });
       }
-      return new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
+      return new THREE.MeshStandardMaterial({
+        color: hex, roughness: rough, metalness: metal,
+        emissive: emissiveHex, emissiveIntensity: emissiveInt
+      });
     };
 
     if (typeId === 'workbench') {
-      const table = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 1.4), wrapMat(0x92400e));
+      // Carpenter Workbench with wooden canopy, vise, saw blade & stacked planks
+      const table = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.24, 1.45), wrapMat(0xb45309));
       table.position.y = 0.95; table.castShadow = !isGhost; g.add(table);
-      for (const lx of [-0.9, 0.9]) for (const lz of [-0.5, 0.5]) {
+      for (const lx of [-0.95, 0.95]) for (const lz of [-0.55, 0.55]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 0.2), wrapMat(0x451a03));
         leg.position.set(lx, 0.47, lz); g.add(leg);
       }
+      // Back tool rack + slanted awning roof
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 0.14), wrapMat(0x78350f));
+      p1.position.set(-0.95, 1.62, -0.58);
+      const p2 = p1.clone(); p2.position.x = 0.95;
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 1.65), wrapMat(0x1d4ed8));
+      awning.position.set(0, 2.28, -0.05); awning.rotation.x = 0.18;
+      // Circular saw & wood block on table
+      const saw = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 14), wrapMat(0xe2e8f0, 0.25, 0.9));
+      saw.rotation.z = Math.PI / 2; saw.position.set(0.45, 1.15, 0.1);
+      const logProp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.85, 7), wrapMat(0x78350f));
+      logProp.rotation.z = Math.PI / 2; logProp.position.set(-0.4, 1.18, 0.15);
+      g.add(p1, p2, awning, saw, logProp);
     } else if (typeId === 'cooking_pot') {
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 0.8, 10), wrapMat(0x1e293b, 0.4, 0.7));
-      pot.position.y = 0.65; pot.castShadow = !isGhost; g.add(pot);
-      const soup = new THREE.Mesh(new THREE.CircleGeometry(0.68, 10), wrapMat(0xf97316));
-      soup.rotation.x = -Math.PI / 2; soup.position.y = 1.02; g.add(soup);
-    } else if (typeId === 'smeltery' || typeId === 'forge') {
-      const isForge = typeId === 'forge';
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.4, 2.0), wrapMat(isForge ? 0x1e293b : 0x475569));
-      base.position.y = 0.7; base.castShadow = !isGhost; g.add(base);
-      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 2.3, 6), wrapMat(0x0f172a));
-      chimney.position.set(-0.5, 2.1, -0.3); chimney.castShadow = !isGhost; g.add(chimney);
-      if (isForge) {
-        const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 0.45), wrapMat(0x94a3b8, 0.3, 0.85));
-        anvil.position.set(0.6, 1.6, 0.3); g.add(anvil);
+      // Field Cooking Hearth: Stone fire ring, glowing embers, tripod & bubbling stew cauldron
+      const hearth = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.2, 6, 12), wrapMat(0x64748b, 0.92));
+      hearth.rotation.x = Math.PI / 2; hearth.position.y = 0.18; g.add(hearth);
+      const embers = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.75, 7), wrapMat(0xf97316, 0.4, 0, 0xea580c, 0.8));
+      embers.position.y = 0.42; g.add(embers);
+      for (let i = 0; i < 3; i++) {
+        const a = (Math.PI * 2 / 3) * i;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.25, 5), wrapMat(0x451a03));
+        pole.position.set(Math.cos(a) * 0.55, 1.05, Math.sin(a) * 0.55);
+        pole.rotation.z = Math.cos(a) * 0.34;
+        pole.rotation.x = -Math.sin(a) * 0.34;
+        g.add(pole);
       }
-    } else if (typeId === 'lumber_mill' || typeId === 'greenhouse') {
-      const isGreen = typeId === 'greenhouse';
-      const house = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 2.2), wrapMat(isGreen ? 0x15803d : 0x78350f));
-      house.position.y = 0.8; house.castShadow = !isGhost; g.add(house);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.1, 4), wrapMat(isGreen ? 0x7dd3fc : 0x451a03));
-      roof.position.y = 2.15; roof.rotation.y = Math.PI / 4; g.add(roof);
+      const pot = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), wrapMat(0x0f172a, 0.35, 0.8));
+      pot.position.y = 1.25; pot.castShadow = !isGhost; g.add(pot);
+      const stew = new THREE.Mesh(new THREE.CircleGeometry(0.56, 12), wrapMat(0xfacc15, 0.3, 0, 0xd97706, 0.5));
+      stew.rotation.x = -Math.PI / 2; stew.position.y = 1.08; g.add(stew);
+    } else if (typeId === 'smeltery') {
+      // Brick Blast Smeltery with glowing molten mouth & tall brick smokestack
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.55, 2.1), wrapMat(0x9a3412, 0.88));
+      base.position.y = 0.78; base.castShadow = !isGhost; g.add(base);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), wrapMat(0x7c2d12));
+      dome.position.y = 1.52; g.add(dome);
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 0.25), wrapMat(0xf97316, 0.3, 0, 0xea580c, 0.95));
+      mouth.position.set(0, 0.62, 1.02); g.add(mouth);
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.52, 2.6, 8), wrapMat(0x334155));
+      chimney.position.set(-0.55, 2.35, -0.45); chimney.castShadow = !isGhost; g.add(chimney);
+    } else if (typeId === 'forge') {
+      // Heavy Steel Smithy: Open-front stone forge, glowing coals, steel anvil & weapon rack
+      const floorSlab = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, 2.4), wrapMat(0x334155));
+      floorSlab.position.y = 0.12; g.add(floorSlab);
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.1, 0.55), wrapMat(0x1e293b, 0.7, 0.4));
+      backWall.position.set(0, 1.15, -0.85); backWall.castShadow = !isGhost; g.add(backWall);
+      const hood = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.6, 4), wrapMat(0x0f172a, 0.5, 0.7));
+      hood.position.set(-0.55, 2.75, -0.55); hood.rotation.y = Math.PI / 4; g.add(hood);
+      const hearthBox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 0.9), wrapMat(0x475569));
+      hearthBox.position.set(-0.55, 0.62, -0.35); g.add(hearthBox);
+      const lavaCoals = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.16, 0.65), wrapMat(0xfef08a, 0.2, 0, 0xf97316, 1.0));
+      lavaCoals.position.set(-0.55, 1.08, -0.35); g.add(lavaCoals);
+      // Horned Steel Anvil in front
+      const anvilBase = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.45), wrapMat(0x475569, 0.4, 0.8));
+      anvilBase.position.set(0.65, 0.48, 0.35);
+      const anvilTop = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 0.42), wrapMat(0xe2e8f0, 0.2, 0.95));
+      anvilTop.position.set(0.65, 0.84, 0.35);
+      g.add(anvilBase, anvilTop);
+    } else if (typeId === 'lumber_mill') {
+      // Automated Sawmill with spinning waterwheel/flywheel & timber log chute
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.5, 2.1), wrapMat(0x78350f));
+      cabin.position.y = 0.75; cabin.castShadow = !isGhost; g.add(cabin);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.15, 1.15, 4), wrapMat(0x92400e));
+      roof.position.y = 2.05; roof.rotation.y = Math.PI / 4; g.add(roof);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.14, 6, 12), wrapMat(0xd97706));
+      wheel.rotation.y = Math.PI / 2; wheel.position.set(1.32, 0.95, 0); g.add(wheel);
+      for (let i = 0; i < 3; i++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.6, 6), wrapMat(0x451a03));
+        log.rotation.z = Math.PI / 2;
+        log.position.set(-0.2, 0.22 + (i === 2 ? 0.28 : 0), 1.25 + (i % 2) * 0.34);
+        g.add(log);
+      }
     } else if (typeId === 'quarry') {
-      const rig = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.4, 2.1), wrapMat(0x475569));
-      rig.position.y = 0.7; rig.castShadow = !isGhost; g.add(rig);
-      const derrick = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.2, 4), wrapMat(0x1e293b, 0.4, 0.6));
-      derrick.position.set(0, 2.3, 0); derrick.castShadow = !isGhost; g.add(derrick);
-      const rockPile = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), wrapMat(0x94a3b8));
-      rockPile.position.set(0.9, 0.55, 0.8); g.add(rockPile);
+      // Automated Stone Quarry: Wooden A-frame mining derrick, hanging ore bucket & stone hopper
+      const pit = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.15, 0.35, 8), wrapMat(0x1e293b));
+      pit.position.y = 0.18; g.add(pit);
+      for (const sx of [-0.95, 0.95]) {
+        const leg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.9, 6), wrapMat(0x78350f));
+        leg1.position.set(sx, 1.35, -0.45); leg1.rotation.x = 0.28;
+        const leg2 = leg1.clone(); leg2.position.z = 0.45; leg2.rotation.x = -0.28;
+        g.add(leg1, leg2);
+      }
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.3, 6), wrapMat(0x451a03));
+      beam.rotation.z = Math.PI / 2; beam.position.set(0, 2.68, 0); g.add(beam);
+      const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.55, 8), wrapMat(0x94a3b8, 0.35, 0.8));
+      bucket.position.set(0, 1.65, 0); g.add(bucket);
+      const rockPile = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 0), wrapMat(0x64748b));
+      rockPile.position.set(0.95, 0.55, 0.85); g.add(rockPile);
+    } else if (typeId === 'greenhouse') {
+      // Glass-Domed Botanical Greenhouse with glowing warm interior & lush green crops
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.55, 2.3), wrapMat(0x78350f));
+      planter.position.y = 0.28; planter.castShadow = !isGhost; g.add(planter);
+      const crops = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.35, 1.9), wrapMat(0x16a34a, 0.7, 0, 0x15803d, 0.35));
+      crops.position.y = 0.62; g.add(crops);
+      const glassHull = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.15, 2.5, 8, 1, false, 0, Math.PI),
+        isGhost ? wrapMat(0x38bdf8) : new THREE.MeshStandardMaterial({
+          color: 0xbae6fd, emissive: 0xfef08a, emissiveIntensity: 0.28, transparent: true, opacity: 0.58, roughness: 0.15
+        })
+      );
+      glassHull.rotation.z = Math.PI / 2;
+      glassHull.rotation.y = Math.PI / 2;
+      glassHull.position.y = 0.55;
+      g.add(glassHull);
     } else if (typeId === 'arcane_lab') {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 2.2, 8), wrapMat(0x312e81));
-      base.position.y = 1.1; base.castShadow = !isGhost; g.add(base);
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), wrapMat(0x38bdf8));
-      crystal.position.y = 3.1; g.add(crystal);
-    } else if (typeId === 'wood_wall' || typeId === 'stone_wall' || typeId === 'steel_wall') {
-      const col = typeId === 'steel_wall' ? 0x1e293b : (typeId === 'stone_wall' ? 0x64748b : 0x78350f);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.3, 0.85), wrapMat(col, 0.6, typeId === 'steel_wall' ? 0.7 : 0.1));
-      wall.position.y = 1.15; wall.castShadow = !isGhost; g.add(wall);
-    } else if (['watchtower', 'flame_tower', 'ballista_tower', 'tesla_tower'].includes(typeId)) {
-      const roofCol = { watchtower: 0x1d4ed8, flame_tower: 0xea580c, ballista_tower: 0x7e22ce, tesla_tower: 0x38bdf8 }[typeId];
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.08, 2.9, 6), wrapMat(0x334155));
-      base.position.y = 1.45; base.castShadow = !isGhost; g.add(base);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.18, 1.25, 6), wrapMat(roofCol));
-      roof.position.y = 3.45; roof.castShadow = !isGhost; g.add(roof);
+      // Ancient Arcane Sanctum: Rune obsidian obelisk, floating golden rings & levitating mana crystal
+      const dais = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.75, 0.45, 8), wrapMat(0x1e1b4b, 0.5, 0.5));
+      dais.position.y = 0.22; dais.castShadow = !isGhost; g.add(dais);
+      for (let i = 0; i < 4; i++) {
+        const a = (Math.PI / 2) * i + Math.PI / 4;
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.2, 0.32), wrapMat(0x312e81));
+        pillar.position.set(Math.cos(a) * 1.15, 1.3, Math.sin(a) * 1.15);
+        g.add(pillar);
+      }
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.06, 6, 16), wrapMat(0xfacc15, 0.2, 0.9, 0xeab308, 0.6));
+      halo.rotation.x = Math.PI / 2; halo.position.y = 2.65; g.add(halo);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.72, 0), wrapMat(0x38bdf8, 0.15, 0.3, 0x0284c7, 0.95));
+      crystal.position.y = 3.15; g.add(crystal);
+    } else if (typeId === 'wood_wall') {
+      // Sharpened Log Palisade Wall with horizontal crossbeam
+      for (let i = -2; i <= 2; i++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 2.15, 6), wrapMat(0x78350f));
+        log.position.set(i * 0.52, 1.08, 0); log.castShadow = !isGhost; g.add(log);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 6), wrapMat(0xb45309));
+        tip.position.set(i * 0.52, 2.36, 0); g.add(tip);
+      }
+      const crossbar = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.22, 0.62), wrapMat(0x451a03));
+      crossbar.position.y = 1.25; g.add(crossbar);
+    } else if (typeId === 'stone_wall') {
+      // Crenellated Granite Fortress Wall with battlements
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.2, 0.92), wrapMat(0x64748b, 0.88));
+      wall.position.y = 1.1; wall.castShadow = !isGhost; g.add(wall);
+      for (const mx of [-1.05, 0, 1.05]) {
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.48, 0.96), wrapMat(0x94a3b8));
+        merlon.position.set(mx, 2.44, 0); g.add(merlon);
+      }
+    } else if (typeId === 'steel_wall') {
+      // Reinforced Steel Bastion Wall with iron spikes & buttresses
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.85, 2.45, 0.95), wrapMat(0x1e293b, 0.35, 0.85));
+      wall.position.y = 1.22; wall.castShadow = !isGhost; g.add(wall);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 1.06), wrapMat(0x475569, 0.25, 0.9));
+      plate.position.y = 1.25; g.add(plate);
+      for (let i = -2; i <= 2; i++) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.55, 4), wrapMat(0x38bdf8, 0.2, 0.9, 0x0284c7, 0.5));
+        spike.position.set(i * 0.55, 2.7, 0); g.add(spike);
+      }
+    } else if (typeId === 'watchtower') {
+      // Wooden & Stone Archer Watchtower with lookout platform & blue banner roof
+      for (const lx of [-0.65, 0.65]) for (const lz of [-0.65, 0.65]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3.1, 6), wrapMat(0x78350f));
+        post.position.set(lx, 1.55, lz); post.castShadow = !isGhost; g.add(post);
+      }
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, 1.9), wrapMat(0x92400e));
+      deck.position.y = 2.65; g.add(deck);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.45, 1.25, 4), wrapMat(0x1d4ed8));
+      roof.position.y = 3.85; roof.rotation.y = Math.PI / 4; roof.castShadow = !isGhost; g.add(roof);
+    } else if (typeId === 'flame_tower') {
+      // Brazier Flame Tower with iron cage & roaring fire bowl
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.1, 2.7, 6), wrapMat(0x451a03));
+      base.position.y = 1.35; base.castShadow = !isGhost; g.add(base);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.65, 0.65, 8), wrapMat(0x1e293b, 0.4, 0.8));
+      bowl.position.y = 2.95; g.add(bowl);
+      const fireOrb = new THREE.Mesh(new THREE.ConeGeometry(0.78, 1.45, 7), wrapMat(0xf97316, 0.2, 0, 0xea580c, 1.0));
+      fireOrb.position.y = 3.75; g.add(fireOrb);
+    } else if (typeId === 'ballista_tower') {
+      // Heavy Armored Ballista Turret with mounted giant crossbow arms
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.22, 2.8, 8), wrapMat(0x334155, 0.5, 0.6));
+      base.position.y = 1.4; base.castShadow = !isGhost; g.add(base);
+      const turretHead = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 1.65), wrapMat(0x581c87));
+      turretHead.position.y = 3.05; g.add(turretHead);
+      const bowArms = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 0.24), wrapMat(0xe2e8f0, 0.25, 0.9));
+      bowArms.position.set(0, 3.12, 0.45); g.add(bowArms);
+    } else if (typeId === 'tesla_tower') {
+      // Ancient Tesla Spire with copper induction coils & crackling lightning sphere
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.15, 2.6, 8), wrapMat(0x1e1b4b, 0.4, 0.7));
+      base.position.y = 1.3; base.castShadow = !isGhost; g.add(base);
+      for (const cy of [2.75, 3.25]) {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.12, 6, 14), wrapMat(0xf59e0b, 0.3, 0.85));
+        coil.rotation.x = Math.PI / 2; coil.position.y = cy; g.add(coil);
+      }
+      const teslaOrb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), wrapMat(0x7dd3fc, 0.1, 0.2, 0x38bdf8, 1.0));
+      teslaOrb.position.y = 3.95; g.add(teslaOrb);
     } else if (typeId === 'sub_campfire') {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.18, 6, 10), wrapMat(0x475569));
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.18; g.add(ring);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 7), wrapMat(0xf97316));
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 7), wrapMat(0xf97316, 0.3, 0, 0xea580c, 0.8));
       flame.position.y = 0.7; g.add(flame);
     } else if (typeId === 'rescue_beacon') {
-      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.3, 5.2, 8), wrapMat(0x0284c7, 0.4, 0.6));
-      pylon.position.y = 2.6; pylon.castShadow = !isGhost; g.add(pylon);
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 12), wrapMat(0xfde047));
-      orb.position.y = 5.6; g.add(orb);
+      // Grand Rescue Radio Tower + Helipad Landing Circle!
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.16, 20), wrapMat(0x1e293b, 0.8));
+      pad.position.set(0, 0.08, 3.8); g.add(pad);
+      const padRing = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.0, 24), wrapMat(0xfacc15, 0.3, 0, 0xeab308, 0.8));
+      padRing.rotation.x = -Math.PI / 2; padRing.position.set(0, 0.18, 3.8); g.add(padRing);
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.35, 5.4, 8), wrapMat(0x0284c7, 0.35, 0.75));
+      pylon.position.y = 2.7; pylon.castShadow = !isGhost; g.add(pylon);
+      const dish = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.12, 6, 16), wrapMat(0xe2e8f0, 0.2, 0.9));
+      dish.rotation.x = Math.PI / 2; dish.position.y = 4.6; g.add(dish);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 12), wrapMat(0xfde047, 0.1, 0.2, 0xfacc15, 1.0));
+      orb.position.y = 5.8; g.add(orb);
     }
 
     if (isGhost) {
@@ -2406,12 +2570,7 @@
           isBlocker: data.isBlocker, hp: data.hp, maxHp: data.hp, sight: data.sight, cd: 0, prodTimer: 0
         });
         if (data.bId === 'rescue_beacon') {
-          cancelPlacement();
-          document.getElementById('spectatorBanner').classList.add('hidden');
-          running = false;
-          document.getElementById('endTitle').textContent = '🎉 혹한 생존 & 구조 성공!';
-          document.getElementById('endStats').textContent = `[${diffCfg.label}] ${day}일차에 동료가 구조 신호탑을 완공하여 팀 전원 탈출에 성공했습니다!`;
-          document.getElementById('endOverlay').classList.remove('hidden');
+          triggerRescueHelicopterEvent(data.x, data.z);
         }
       }
     }
@@ -2736,7 +2895,7 @@
       }
     }
 
-    const wildKinds = ['rabbit', 'rabbit', 'stag', 'stag', 'wolf', 'boar'];
+    const wildKinds = ['rabbit', 'rabbit', 'stag', 'stag', 'wolf', 'boar', 'polar_bear'];
     let spawnedWild = 0, wTries = 0;
     while (spawnedWild < 18 && wTries < 160) {
       wTries++;
@@ -2878,6 +3037,116 @@
     return Object.entries(costObj).map(([k, v]) => `${ITEM_META[k].name} ${v}`).join(' · ');
   }
 
+  // --- RESCUE HELICOPTER CINEMATIC & BOARDING EVENT ---
+  let rescueHeli = null; // { group, mainRotor, tailRotor, spotLight, beaconRing, state: 'approaching'|'landed'|'takeoff', padX, padZ, y, takeoffTimer, boardedLocal }
+
+  function buildRescueHelicopterMesh() {
+    const hg = new THREE.Group();
+    // Fuselage
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(1.9, 1.55, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.35, metalness: 0.45 })
+    );
+    body.position.y = 1.25; body.castShadow = true; hg.add(body);
+    // White rescue stripe
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.96, 0.35, 4.25),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+    );
+    stripe.position.y = 1.15; hg.add(stripe);
+    // Glass cockpit nose
+    const cockpit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.95, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.8 })
+    );
+    cockpit.scale.set(0.95, 0.8, 1.15);
+    cockpit.position.set(0, 1.2, 2.05);
+    hg.add(cockpit);
+    // Tail boom & vertical fin
+    const tail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.52, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.4 })
+    );
+    tail.position.set(0, 1.45, -3.4); tail.castShadow = true; hg.add(tail);
+    const fin = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 1.25, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+    );
+    fin.position.set(0, 1.95, -4.75); hg.add(fin);
+    // Landing skids
+    for (const sx of [-0.85, 0.85]) {
+      const skid = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.07, 0.07, 3.6, 6),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 })
+      );
+      skid.rotation.x = Math.PI / 2;
+      skid.position.set(sx, 0.12, 0.2);
+      hg.add(skid);
+      for (const sz of [-0.8, 1.1]) {
+        const strut = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, 0.65, 5),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        strut.position.set(sx, 0.42, sz);
+        hg.add(strut);
+      }
+    }
+    // Main Rotor
+    const mainRotor = new THREE.Group();
+    mainRotor.position.set(0, 2.25, 0.2);
+    const blade1 = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.06, 0.32), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 7.6), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    mainRotor.add(blade1, blade2);
+    hg.add(mainRotor);
+    // Tail Rotor
+    const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.55, 0.18), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+    tailRotor.position.set(0.28, 1.95, -4.75);
+    hg.add(tailRotor);
+    // Rescue Spotlight
+    const spot = new THREE.PointLight(0xfef08a, 3.2, 22);
+    spot.position.set(0, 0.4, 1.2);
+    hg.add(spot);
+
+    return { group: hg, mainRotor, tailRotor };
+  }
+
+  function triggerRescueHelicopterEvent(beaconX, beaconZ) {
+    if (rescueHeli) return;
+    cancelPlacement();
+    document.getElementById('menuDrawer').classList.add('hidden');
+    const padX = beaconX;
+    const padZ = beaconZ + 3.8;
+    const built = buildRescueHelicopterMesh();
+    built.group.position.set(padX - 38, 28, padZ - 32);
+    scene.add(built.group);
+
+    // Glowing green boarding ring on the ground
+    const bRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.4, 3.1, 28),
+      new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide })
+    );
+    bRing.rotation.x = -Math.PI / 2;
+    bRing.position.set(padX, 0.24, padZ);
+    bRing.visible = false;
+    scene.add(bRing);
+
+    rescueHeli = {
+      group: built.group,
+      mainRotor: built.mainRotor,
+      tailRotor: built.tailRotor,
+      boardingRing: bRing,
+      state: 'approaching',
+      padX, padZ,
+      takeoffTimer: 0,
+      boardedLocal: false
+    };
+
+    const banner = document.getElementById('heliBanner');
+    banner.classList.remove('hidden');
+    document.getElementById('heliBannerText').textContent = '🚁 구조 신호 수신! 구조 헬리콥터가 착륙 지점으로 날아오고 있습니다!';
+    showToast('📡 구조 신호탄 점화 성공! 구조 헬리콥터가 접근 중입니다!');
+  }
+
   function confirmBuildAt(bx, bz, yaw) {
     const bDef = placingBuilding;
     if (!bDef) return;
@@ -2930,11 +3199,7 @@
     }
 
     if (bDef.id === 'rescue_beacon') {
-      cancelPlacement();
-      running = false;
-      document.getElementById('endTitle').textContent = '🎉 혹한 생존 & 구조 성공!';
-      document.getElementById('endStats').textContent = `[${diffCfg.label}] ${day}일차에 구조 신호탑을 완공하여 무사히 탈출했습니다! (처치한 야수: ${player.kills}마리)`;
-      document.getElementById('endOverlay').classList.remove('hidden');
+      triggerRescueHelicopterEvent(bx, bz);
       return;
     }
 
@@ -3236,7 +3501,9 @@
 
   function doAction() {
     if (player.swingTimer > 0) return;
-    player.swingTimer = 0.26;
+    const actionCd = player.weapon.cd || 0.26;
+    player.swingTimer = actionCd;
+    player.swingMax = actionCd;
 
     const atkPower = player.weapon.atk;
     const gatherPower = player.weapon.gather;
@@ -3244,6 +3511,7 @@
 
     let hitBeast = null, bestB = reach;
     for (const b of beasts) {
+      if (player.weapon.ranged && getFogStateAt(b.x, b.z) < 2) continue;
       const d = Math.hypot(b.x - player.x, b.z - player.z);
       if (d < bestB) { bestB = d; hitBeast = b; }
     }
@@ -3434,6 +3702,11 @@
       icon: '🐻', label: '거대 설원 곰', passive: false,
       col: 0x451a03, eye: 0xef4444, scale: [1.55, 1.45, 1.55],
       hp: 300, spd: 3.4, dmg: 18, meat: 4, leatherChance: 1.0, leatherQty: 2
+    },
+    polar_bear: {
+      icon: '🐻‍❄️', label: '폭군 북극곰', passive: false,
+      col: 0xf1f5f9, eye: 0x38bdf8, scale: [1.92, 1.82, 1.95],
+      hp: 560, spd: 3.9, dmg: 30, meat: 6, leatherChance: 1.0, leatherQty: 4
     }
   };
 
@@ -3499,9 +3772,10 @@
       if (canWalkAt(bx, bz)) {
         let kind = 'wolf';
         const r = Math.random();
-        if (day >= 5 && r < 0.24) kind = 'bear';
-        else if (day >= 3 && r < 0.52) kind = 'dire';
-        else if (day >= 2 && r < 0.72) kind = 'boar';
+        if (day >= 6 && r < 0.22) kind = 'polar_bear';
+        else if (day >= 4 && r < 0.42) kind = 'bear';
+        else if (day >= 3 && r < 0.65) kind = 'dire';
+        else if (day >= 2 && r < 0.80) kind = 'boar';
         spawnBeast(bx, bz, kind, true);
         break;
       }
@@ -3959,7 +4233,7 @@
       if (playerGroup.userData.relicOrb.visible) { playerGroup.userData.relicOrb.rotation.y += dt * 3.5; }
       if (player.swingTimer > 0) {
         player.swingTimer -= dt;
-        weaponPivot.rotation.x = Math.sin((1 - player.swingTimer / 0.26) * Math.PI) * 1.4;
+        weaponPivot.rotation.x = Math.sin((1 - player.swingTimer / (player.swingMax || 0.26)) * Math.PI) * 1.4;
       } else {
         weaponPivot.rotation.x = 0;
         if (actionHeld || keys['Space']) {
@@ -3967,8 +4241,13 @@
         }
       }
 
-      camera.position.lerp(new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z), dt * 6);
-      camera.lookAt(player.x, 0.8, player.z);
+      if (rescueHeli && (rescueHeli.boardedLocal || rescueHeli.state === 'takeoff')) {
+        camera.position.lerp(new THREE.Vector3(rescueHeli.group.position.x + camOffset.x * 0.9, rescueHeli.group.position.y + 24, rescueHeli.group.position.z + camOffset.z * 0.9), dt * 5);
+        camera.lookAt(rescueHeli.group.position.x, rescueHeli.group.position.y + 1.2, rescueHeli.group.position.z);
+      } else {
+        camera.position.lerp(new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z), dt * 6);
+        camera.lookAt(player.x, 0.8, player.z);
+      }
     } else {
       // Spectator Camera follows selected alive teammate
       const alive = getAlivePeers();
@@ -3978,6 +4257,73 @@
           document.getElementById('txtSpecTarget').textContent = `👁️ 관전 중: ${target.nick} (HP ${Math.ceil(target.hp)}/${target.maxHp})`;
           camera.position.lerp(new THREE.Vector3(target.x + camOffset.x, camOffset.y, target.z + camOffset.z), dt * 6);
           camera.lookAt(target.x, 0.8, target.z);
+        }
+      }
+    }
+
+    // Rescue Helicopter Flight, Landing, Boarding & Takeoff Sequence
+    if (rescueHeli) {
+      rescueHeli.mainRotor.rotation.y += dt * 26.0;
+      rescueHeli.tailRotor.rotation.x += dt * 32.0;
+
+      if (rescueHeli.state === 'approaching') {
+        const targetPos = new THREE.Vector3(rescueHeli.padX, 0.18, rescueHeli.padZ);
+        const curPos = rescueHeli.group.position;
+        const dx = targetPos.x - curPos.x;
+        const dz = targetPos.z - curPos.z;
+        const horizDist = Math.hypot(dx, dz);
+        if (horizDist > 0.4) {
+          rescueHeli.group.rotation.y = Math.atan2(dx, dz);
+        }
+        curPos.lerp(targetPos, Math.min(1, dt * 1.35));
+        if (curPos.distanceTo(targetPos) < 0.35) {
+          curPos.copy(targetPos);
+          rescueHeli.state = 'landed';
+          rescueHeli.boardingRing.visible = true;
+          document.getElementById('heliBannerText').textContent = '🚁 구조 헬리콥터 착륙 완료! 초록색 원 안으로 이동해 탑승하세요!';
+          showToast('🚁 구조 헬리콥터가 착륙했습니다! 헬기 탑승 구역으로 이동하세요!');
+        }
+      } else if (rescueHeli.state === 'landed') {
+        rescueHeli.boardingRing.scale.setScalar(1 + Math.sin(performance.now() * 0.008) * 0.08);
+        if (!player.dead && !rescueHeli.boardedLocal) {
+          const dPlayer = Math.hypot(player.x - rescueHeli.padX, player.z - rescueHeli.padZ);
+          if (dPlayer < 3.1) {
+            rescueHeli.boardedLocal = true;
+            playerGroup.visible = false;
+            showToast('🚁 구조 헬리콥터에 탑승했습니다! 이륙합니다!');
+          }
+        }
+        // Check if all alive teammates have also boarded (or local player boarded in solo/spectator)
+        let allAliveBoarded = player.dead || rescueHeli.boardedLocal;
+        for (const p of peers.values()) {
+          if (!p.dead && p.hp > 0) {
+            const dp = Math.hypot(p.x - rescueHeli.padX, p.z - rescueHeli.padZ);
+            if (dp < 3.5 && p.mesh) p.mesh.visible = false;
+            else if (dp >= 3.5) allAliveBoarded = false;
+          }
+        }
+        if (allAliveBoarded) {
+          rescueHeli.state = 'takeoff';
+          rescueHeli.boardingRing.visible = false;
+          rescueHeli.takeoffTimer = 0;
+          document.getElementById('heliBannerText').textContent = '🛫 전원 탑승 완료! 혹한의 설원을 탈출합니다!';
+        } else if (rescueHeli.boardedLocal) {
+          document.getElementById('heliBannerText').textContent = '🚁 탑승 완료! 남은 동료들의 탑승을 기다리는 중...';
+        }
+      } else if (rescueHeli.state === 'takeoff') {
+        rescueHeli.takeoffTimer += dt;
+        rescueHeli.group.position.y += (6.5 + rescueHeli.takeoffTimer * 6.0) * dt;
+        rescueHeli.group.position.x += 7.5 * dt;
+        rescueHeli.group.position.z -= 6.5 * dt;
+        rescueHeli.group.rotation.x = 0.16;
+        if (rescueHeli.takeoffTimer >= 3.4) {
+          document.getElementById('heliBanner').classList.add('hidden');
+          document.getElementById('spectatorBanner').classList.add('hidden');
+          running = false;
+          document.getElementById('endTitle').textContent = '🎉 헬리콥터 탑승 · 혹한 탈출 성공!';
+          document.getElementById('endStats').textContent = `[${diffCfg.label}] ${day}일차에 구조 헬리콥터를 타고 무사히 생환했습니다! (처치한 야수: ${player.kills}마리)`;
+          document.getElementById('endOverlay').classList.remove('hidden');
+          return;
         }
       }
     }
@@ -4217,7 +4563,7 @@
     // 3. Beasts & Wildlife Small Overhead HP Bars
     for (const b of beasts) {
       if (!b.mesh.visible) continue;
-      const hOffset = b.kind === 'bear' ? 2.1 : (b.kind === 'stag' ? 1.85 : 1.45);
+      const hOffset = b.kind === 'polar_bear' ? 2.65 : (b.kind === 'bear' ? 2.1 : (b.kind === 'stag' ? 1.85 : 1.45));
       const bPos = toScreenPos(b.x, hOffset, b.z);
       if (!bPos || bPos.x < -40 || bPos.x > window.innerWidth + 40 || bPos.y < -20 || bPos.y > window.innerHeight + 20) continue;
       const pct = Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100));
