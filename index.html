@@ -732,20 +732,25 @@
   }
   .cmd-btn.revive-ready strong, .cmd-btn.revive-ready span { color: #fff !important; }
 
-  /* Ultra-Lightweight P2P Mini-Chat & Quick Pings */
+  /* Ultra-Lightweight Translucent P2P Mini-Chat & Quick Pings (Bottom-Center above Action Bar) */
   #miniChatWrap {
-    position: fixed; bottom: 148px; left: 12px;
-    width: 245px; max-width: 44vw;
-    background: rgba(6, 10, 20, 0.68);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 10px; padding: 5px 7px;
-    z-index: 24; pointer-events: auto;
-    backdrop-filter: blur(4px);
-    display: flex; flex-direction: column; gap: 4px;
+    position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+    width: 310px; max-width: 54vw;
+    background: rgba(6, 10, 20, 0.36);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 10px; padding: 4px 7px;
+    z-index: 23; pointer-events: auto;
+    display: flex; flex-direction: column; gap: 3px;
+    transition: background 0.18s, border-color 0.18s;
+  }
+  #miniChatWrap:hover, #miniChatWrap:focus-within {
+    background: rgba(6, 10, 20, 0.72);
+    border-color: rgba(56, 189, 248, 0.55);
   }
   .chat-log {
-    max-height: 68px; overflow-y: auto;
-    font-size: 0.66rem; line-height: 1.32; color: #e2e8f0;
+    max-height: 54px; overflow-y: auto;
+    font-size: 0.65rem; line-height: 1.3; color: rgba(241, 245, 249, 0.92);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
     display: flex; flex-direction: column; gap: 2px;
   }
   .chat-line strong { color: #38bdf8; }
@@ -754,8 +759,8 @@
     display: flex; gap: 3px; flex-wrap: nowrap;
   }
   .ping-btn {
-    flex: 1; background: rgba(15, 23, 42, 0.85);
-    border: 1px solid #334b73; color: #bae6fd;
+    flex: 1; background: rgba(15, 23, 42, 0.52);
+    border: 1px solid rgba(56, 189, 248, 0.32); color: #bae6fd;
     border-radius: 5px; padding: 2px 3px;
     font-size: 0.58rem; font-weight: 800; cursor: pointer;
     white-space: nowrap; text-align: center;
@@ -765,22 +770,24 @@
     display: flex; gap: 4px;
   }
   .chat-inp {
-    flex: 1; min-width: 0; background: rgba(15, 23, 42, 0.85);
-    border: 1px solid #283b5e; border-radius: 5px;
-    color: #f8fafc; font-size: 0.65rem; padding: 3px 6px;
+    flex: 1; min-width: 0; background: rgba(15, 23, 42, 0.52);
+    border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 5px;
+    color: #f8fafc; font-size: 0.64rem; padding: 2px 6px;
   }
   .chat-send-btn {
-    background: #0284c7; border: none; border-radius: 5px;
-    color: #fff; font-size: 0.62rem; font-weight: 800; padding: 3px 7px; cursor: pointer;
+    background: rgba(2, 132, 199, 0.78); border: none; border-radius: 5px;
+    color: #fff; font-size: 0.62rem; font-weight: 800; padding: 2px 7px; cursor: pointer;
   }
 
   @media (pointer: coarse), (max-width: 960px), (max-height: 540px) {
     #miniChatWrap {
-      bottom: 138px; left: 8px;
-      width: 185px; padding: 4px 5px;
+      bottom: 46px; left: 50%; transform: translateX(-50%);
+      width: 225px; max-width: calc(100vw - 210px);
+      padding: 3px 5px;
+      background: rgba(6, 10, 20, 0.30);
     }
-    .chat-log { max-height: 44px; font-size: 0.58rem; }
-    .ping-btn { font-size: 0.52rem; padding: 2px 1px; }
+    .chat-log { max-height: 36px; font-size: 0.56rem; }
+    .ping-btn { font-size: 0.52rem; padding: 1px 2px; background: rgba(15, 23, 42, 0.45); }
     .chat-input-row { display: none; }
   }
 
