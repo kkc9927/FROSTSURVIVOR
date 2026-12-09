@@ -672,6 +672,22 @@
   .recipe-card button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
   .recipe-card button.equipped { background: #059669; color: #ecfdf5; }
 
+  /* Multiplayer Spectator Banner */
+  #spectatorBanner {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.94); border: 2px solid #38bdf8;
+    border-radius: 16px; padding: 10px 16px; z-index: 38;
+    pointer-events: auto; display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 12px 35px rgba(0,0,0,0.85);
+    flex-wrap: wrap; justify-content: center; max-width: 94vw;
+  }
+  .spec-label {
+    font-size: 0.84rem; font-weight: 900; color: #e0f2fe;
+  }
+  .spec-sub {
+    font-size: 0.68rem; color: #94a3b8; display: block;
+  }
+
   /* Placement Mode Banner */
   #placeBanner {
     position: fixed; top: 88px; left: 50%; transform: translateX(-50%);
@@ -711,6 +727,17 @@
 <div id="dangerOverlay"></div>
 <div id="dangerBanner">⚠️ 위험! 체온 또는 허기가 부족합니다!</div>
 <div id="toast"></div>
+
+<!-- MULTIPLAYER SPECTATOR BANNER -->
+<div id="spectatorBanner" class="hidden">
+  <button class="mp-btn sec" id="btnSpecPrev" style="padding:6px 10px; font-size:0.74rem;">◀ 이전 동료</button>
+  <div style="text-align:center;">
+    <div class="spec-label" id="txtSpecTarget">👁️ 관전 중: 동료</div>
+    <span class="spec-sub">사망 상태 · 생존한 동료의 시점을 관전하고 있습니다</span>
+  </div>
+  <button class="mp-btn sec" id="btnSpecNext" style="padding:6px 10px; font-size:0.74rem;">다음 동료 ▶</button>
+  <button class="btn-leave-room" id="btnSpecExit" style="padding:6px 12px; font-size:0.74rem; flex:none;">🚪 나가기</button>
+</div>
 
 <!-- PLACEMENT MODE BAR -->
 <div id="placeBanner" class="hidden">
@@ -1994,7 +2021,7 @@
       peers.set(peerId, {
         id: peerId, nick: peerNick || '동료', isHost: peerIsHost,
         conn, mesh: null, x: spawnBaseX, z: spawnBaseZ + 2.8, yaw: 0,
-        hp: 120, maxHp: 120, vote: 'normal', color
+        hp: 120, maxHp: 120, dead: false, vote: 'normal', color
       });
       updateLobbyRosterUI();
       showToast(`👋 [${peerNick || '동료'}] 님이 방에 입장했습니다! (${1 + peers.size}/4)`);
@@ -2117,11 +2144,12 @@
       if (p) {
         p.x = data.x; p.z = data.z; p.yaw = data.yaw;
         p.hp = data.hp; p.maxHp = data.maxHp;
-        if (!p.mesh && running) p.mesh = createRemotePlayerMesh(p.color);
+        p.dead = !!data.dead || p.hp <= 0;
+        if (!p.mesh && running && !p.dead) p.mesh = createRemotePlayerMesh(p.color);
         if (p.mesh) {
           p.mesh.position.set(p.x, 0, p.z);
           p.mesh.rotation.y = p.yaw;
-          p.mesh.visible = getFogStateAt(p.x, p.z) >= 1;
+          p.mesh.visible = !p.dead && getFogStateAt(p.x, p.z) >= 1;
         }
       }
     } else if (data.type === 'build_sync') {
@@ -2138,6 +2166,14 @@
           id: data.bId, name: data.name, mesh, x: data.x, z: data.z, yaw: data.yaw,
           isBlocker: data.isBlocker, hp: data.hp, maxHp: data.hp, sight: data.sight, cd: 0, prodTimer: 0
         });
+        if (data.bId === 'rescue_beacon') {
+          cancelPlacement();
+          document.getElementById('spectatorBanner').classList.add('hidden');
+          running = false;
+          document.getElementById('endTitle').textContent = '🎉 혹한 생존 & 구조 성공!';
+          document.getElementById('endStats').textContent = `[${diffCfg.label}] ${day}일차에 동료가 구조 신호탑을 완공하여 팀 전원 탈출에 성공했습니다!`;
+          document.getElementById('endOverlay').classList.remove('hidden');
+        }
       }
     }
   }
@@ -2389,7 +2425,7 @@
     weapon: { id: 'basic', name: '낡은 손도끼', atk: 32, gather: 1, range: 2.8 },
     armor: { id: 'basic', name: '얇은 외투', maxHp: 120, coldResist: 1.0 },
     relic: null,
-    swingTimer: 0, kills: 0
+    swingTimer: 0, kills: 0, dead: false
   };
 
   let day = 1;
@@ -2397,6 +2433,7 @@
   let phaseTimer = DAY_LEN;
   let nightWaveSpawned = 0;
   let nightSpawnTimer = 0;
+  let resourceRespawnTimer = 16.0;
 
   const campfires = [];
   const resources = [];
@@ -2441,10 +2478,24 @@
       }
     };
 
-    scatter(140, 5.5, createPineTree);
-    scatter(56, 7.0, createRock);
-    scatter(32, 14.0, createCrystalNode);
+    scatter(135, 5.5, createPineTree);
+    scatter(85, 6.5, createRock);
+    scatter(34, 14.0, createCrystalNode);
     scatter(34, 5.5, createBerryBush);
+
+    // Guarantee at least 8 stone rocks near starting campfire (7m ~ 22m) so early stone is never scarce
+    let nearRocks = 0, nrTries = 0;
+    while (nearRocks < 8 && nrTries < 120) {
+      nrTries++;
+      const a = Math.random() * Math.PI * 2;
+      const dist = 7.0 + Math.random() * 15.0;
+      const rx = spawnBaseX + Math.cos(a) * dist;
+      const rz = spawnBaseZ + Math.sin(a) * dist;
+      if (getTerrainAt(rx, rz) === 0) {
+        resources.push(createRock(rx, rz));
+        nearRocks++;
+      }
+    }
 
     const wildKinds = ['rabbit', 'rabbit', 'stag', 'stag', 'wolf', 'boar'];
     let spawnedWild = 0, wTries = 0;
@@ -2459,6 +2510,68 @@
       }
     }
   }
+
+  // --- MULTIPLAYER SPECTATOR SYSTEM ---
+  let spectateTargetId = null;
+
+  function getAlivePeers() {
+    const arr = [];
+    for (const p of peers.values()) {
+      if (!p.dead && p.hp > 0) arr.push(p);
+    }
+    return arr;
+  }
+
+  function cycleSpectateTarget(dir = 1) {
+    const alive = getAlivePeers();
+    if (alive.length === 0) {
+      spectateTargetId = null;
+      return null;
+    }
+    let idx = alive.findIndex(p => p.id === spectateTargetId);
+    if (idx === -1) idx = 0;
+    else idx = (idx + dir + alive.length) % alive.length;
+    spectateTargetId = alive[idx].id;
+    document.getElementById('txtSpecTarget').textContent = `👁️ 관전 중: ${alive[idx].nick} (HP ${Math.ceil(alive[idx].hp)}/${alive[idx].maxHp})`;
+    return alive[idx];
+  }
+
+  function enterSpectatorMode() {
+    if (player.dead) return;
+    player.dead = true;
+    player.hp = 0;
+    playerGroup.visible = false;
+    cancelPlacement();
+    document.getElementById('menuDrawer').classList.add('hidden');
+    document.getElementById('dangerOverlay').style.opacity = '0';
+    document.getElementById('dangerBanner').style.display = 'none';
+
+    // Drop all carried inventory items at death spot so teammates can recover them!
+    for (let i = 0; i < player.bagSlots; i++) {
+      if (inventory[i]) {
+        spawnGroundDrop(inventory[i].id, inventory[i].qty, player.x, player.z);
+        inventory[i] = null;
+      }
+    }
+    renderInventoryUI();
+
+    // Hide action controls and show Spectator Banner
+    document.querySelector('.bottom-bar').classList.add('hidden');
+    const joy = document.getElementById('mobileJoystick');
+    const pad = document.getElementById('mobileActionPad');
+    if (joy) joy.style.display = 'none';
+    if (pad) pad.style.display = 'none';
+
+    document.getElementById('spectatorBanner').classList.remove('hidden');
+    cycleSpectateTarget(1);
+    showToast('💀 쓰러졌습니다! 생존한 동료의 화면을 관전합니다.');
+  }
+
+  document.getElementById('btnSpecPrev')?.addEventListener('click', () => cycleSpectateTarget(-1));
+  document.getElementById('btnSpecNext')?.addEventListener('click', () => cycleSpectateTarget(1));
+  document.getElementById('btnSpecExit')?.addEventListener('click', () => {
+    document.getElementById('exitConfirmModal').classList.remove('hidden');
+  });
 
   // --- 9. PLACEMENT & ROTATION ---
   function startPlacement(bDef) {
@@ -3122,9 +3235,10 @@
       if (fogGrid[i] === 2) fogGrid[i] = 1;
     }
 
-    const emitters = [{ x: player.x, z: player.z, r: isNight ? 7.0 : 10.0 }];
+    const emitters = [];
+    if (!player.dead) emitters.push({ x: player.x, z: player.z, r: isNight ? 7.0 : 10.0 });
     for (const p of peers.values()) {
-      emitters.push({ x: p.x, z: p.z, r: isNight ? 7.0 : 10.0 });
+      if (!p.dead && p.hp > 0) emitters.push({ x: p.x, z: p.z, r: isNight ? 7.0 : 10.0 });
     }
     for (const c of campfires) {
       if (c.fuel > 2) emitters.push({ x: c.x, z: c.z, r: c.sight * Math.max(0.4, c.fuel / c.maxFuel) });
@@ -3366,7 +3480,7 @@
         broadcastNet({
           type: 'state', isHost,
           x: player.x, z: player.z, yaw: player.yaw,
-          hp: player.hp, maxHp: player.maxHp,
+          hp: player.hp, maxHp: player.maxHp, dead: player.dead,
           day: isHost ? day : undefined,
           isNight: isHost ? isNight : undefined,
           phaseTimer: isHost ? phaseTimer : undefined
@@ -3424,6 +3538,38 @@
       }
     }
 
+    // Gradual continuous resource regeneration (especially stone rocks!) every 16 seconds
+    resourceRespawnTimer -= dt;
+    if (resourceRespawnTimer <= 0) {
+      resourceRespawnTimer = 16.0;
+      const rockCount = resources.filter(r => r.type === 'rock').length;
+      const treeCount = resources.filter(r => r.type === 'tree').length;
+      const crystalCount = resources.filter(r => r.type === 'crystal').length;
+      const berryCount = resources.filter(r => r.type === 'berry').length;
+
+      const tryRespawnNode = (creator, minDist, maxDist) => {
+        for (let t = 0; t < 25; t++) {
+          const a = Math.random() * Math.PI * 2;
+          const d = minDist + Math.random() * (maxDist - minDist);
+          const rx = spawnBaseX + Math.cos(a) * d;
+          const rz = spawnBaseZ + Math.sin(a) * d;
+          if (Math.abs(rx) < 82 && Math.abs(rz) < 82 && getTerrainAt(rx, rz) === 0) {
+            resources.push(creator(rx, rz));
+            return true;
+          }
+        }
+        return false;
+      };
+
+      if (rockCount < 65) {
+        tryRespawnNode(createRock, 8.0, 52.0);
+        if (rockCount < 35) tryRespawnNode(createRock, 7.5, 36.0);
+      }
+      if (treeCount < 110) tryRespawnNode(createPineTree, 7.0, 58.0);
+      if (crystalCount < 26) tryRespawnNode(createCrystalNode, 15.0, 65.0);
+      if (berryCount < 28) tryRespawnNode(createBerryBush, 6.5, 45.0);
+    }
+
     // Animate Ground Dropped Items (Gentle Bobbing & Rotation)
     for (const gi of groundItems) {
       gi.phase += dt * 3.5;
@@ -3465,74 +3611,86 @@
       }
     }
 
-    // Survival Gauges
-    const warmRegen = player.relic ? (player.relic.warmBonus || 0) : 0;
-    if (maxWarmth > 0) {
-      player.temp = Math.min(100, player.temp + (10 + maxWarmth * 16 + warmRegen) * dt);
+    if (!player.dead) {
+      // Survival Gauges
+      const warmRegen = player.relic ? (player.relic.warmBonus || 0) : 0;
+      if (maxWarmth > 0) {
+        player.temp = Math.min(100, player.temp + (10 + maxWarmth * 16 + warmRegen) * dt);
+      } else {
+        const drain = (isNight ? 1.9 : 0.85) * diffCfg.coldMult * player.armor.coldResist;
+        player.temp = Math.max(0, Math.min(100, player.temp + (warmRegen - drain) * dt));
+      }
+      player.hunger = Math.max(0, player.hunger - 0.45 * diffCfg.hungerMult * dt);
+      if (player.temp <= 0) player.hp -= 3.5 * dt;
+      if (player.hunger <= 0) player.hp -= 2.2 * dt;
+
+      // Red Flashing Screen Danger Warning when Cold or Hungry!
+      const lowTemp = player.temp <= 28;
+      const lowHunger = player.hunger <= 25;
+      const dangerOverlay = document.getElementById('dangerOverlay');
+      const dangerBanner = document.getElementById('dangerBanner');
+      if (lowTemp || lowHunger) {
+        const pulse = 0.35 + Math.abs(Math.sin(performance.now() * 0.007)) * 0.65;
+        dangerOverlay.style.opacity = pulse.toFixed(2);
+        dangerBanner.style.display = 'block';
+        if (lowTemp && lowHunger) dangerBanner.textContent = '⚠️ 극한 위험! 저체온증 + 극심한 허기! 모닥불과 식량이 시급합니다!';
+        else if (lowTemp) dangerBanner.textContent = '🥶 저체온증 위험! 모닥불 곁으로 이동하거나 온기 비약을 마시세요!';
+        else dangerBanner.textContent = '🍖 아사 위험! [1] 키를 눌러 식량을 즉시 섭취하세요!';
+      } else {
+        dangerOverlay.style.opacity = '0';
+        dangerBanner.style.display = 'none';
+      }
+
+      // Player Movement
+      let mx = joyVecX, mz = joyVecZ;
+      if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+      const len = Math.hypot(mx, mz);
+      if (len > 0.01) {
+        const tType = getTerrainAt(player.x, player.z);
+        const bridgeMult = tType === 3 ? 1.18 : 1.0;
+        const relicSpd = player.relic ? (player.relic.spdMult || 1) : 1;
+        const spd = 6.4 * relicSpd * bridgeMult * (player.temp < 25 ? 0.78 : 1);
+        const vx = (mx / len) * spd * dt;
+        const vz = (mz / len) * spd * dt;
+
+        if (canWalkAt(player.x + vx, player.z)) player.x += vx;
+        if (canWalkAt(player.x, player.z + vz)) player.z += vz;
+        player.yaw = Math.atan2(vx, vz);
+        playerGroup.position.y = (tType === 3 ? 0.14 : 0) + Math.abs(Math.sin(performance.now() * 0.013)) * 0.13;
+      } else {
+        const tType = getTerrainAt(player.x, player.z);
+        playerGroup.position.y = tType === 3 ? 0.14 : 0;
+      }
+
+      playerGroup.position.x = player.x;
+      playerGroup.position.z = player.z;
+      playerGroup.rotation.y = player.yaw;
+
+      if (player.swingTimer > 0) {
+        player.swingTimer -= dt;
+        weaponPivot.rotation.x = Math.sin((1 - player.swingTimer / 0.26) * Math.PI) * 1.4;
+      } else {
+        weaponPivot.rotation.x = 0;
+      }
+
+      camera.position.lerp(new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z), dt * 6);
+      camera.lookAt(player.x, 0.8, player.z);
     } else {
-      const drain = (isNight ? 1.9 : 0.85) * diffCfg.coldMult * player.armor.coldResist;
-      player.temp = Math.max(0, Math.min(100, player.temp + (warmRegen - drain) * dt));
+      // Spectator Camera follows selected alive teammate
+      const alive = getAlivePeers();
+      if (alive.length > 0) {
+        let target = alive.find(p => p.id === spectateTargetId) || cycleSpectateTarget(1);
+        if (target) {
+          document.getElementById('txtSpecTarget').textContent = `👁️ 관전 중: ${target.nick} (HP ${Math.ceil(target.hp)}/${target.maxHp})`;
+          camera.position.lerp(new THREE.Vector3(target.x + camOffset.x, camOffset.y, target.z + camOffset.z), dt * 6);
+          camera.lookAt(target.x, 0.8, target.z);
+        }
+      }
     }
-    player.hunger = Math.max(0, player.hunger - 0.45 * diffCfg.hungerMult * dt);
-    if (player.temp <= 0) player.hp -= 3.5 * dt;
-    if (player.hunger <= 0) player.hp -= 2.2 * dt;
-
-    // Red Flashing Screen Danger Warning when Cold or Hungry!
-    const lowTemp = player.temp <= 28;
-    const lowHunger = player.hunger <= 25;
-    const dangerOverlay = document.getElementById('dangerOverlay');
-    const dangerBanner = document.getElementById('dangerBanner');
-    if (lowTemp || lowHunger) {
-      const pulse = 0.35 + Math.abs(Math.sin(performance.now() * 0.007)) * 0.65;
-      dangerOverlay.style.opacity = pulse.toFixed(2);
-      dangerBanner.style.display = 'block';
-      if (lowTemp && lowHunger) dangerBanner.textContent = '⚠️ 극한 위험! 저체온증 + 극심한 허기! 모닥불과 식량이 시급합니다!';
-      else if (lowTemp) dangerBanner.textContent = '🥶 저체온증 위험! 모닥불 곁으로 이동하거나 온기 비약을 마시세요!';
-      else dangerBanner.textContent = '🍖 아사 위험! [1] 키를 눌러 식량을 즉시 섭취하세요!';
-    } else {
-      dangerOverlay.style.opacity = '0';
-      dangerBanner.style.display = 'none';
-    }
-
-
-    // Player Movement
-    let mx = joyVecX, mz = joyVecZ;
-    if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
-    if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
-    if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
-    if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
-
-    const len = Math.hypot(mx, mz);
-    if (len > 0.01) {
-      const tType = getTerrainAt(player.x, player.z);
-      const bridgeMult = tType === 3 ? 1.18 : 1.0;
-      const relicSpd = player.relic ? (player.relic.spdMult || 1) : 1;
-      const spd = 6.4 * relicSpd * bridgeMult * (player.temp < 25 ? 0.78 : 1);
-      const vx = (mx / len) * spd * dt;
-      const vz = (mz / len) * spd * dt;
-
-      if (canWalkAt(player.x + vx, player.z)) player.x += vx;
-      if (canWalkAt(player.x, player.z + vz)) player.z += vz;
-      player.yaw = Math.atan2(vx, vz);
-      playerGroup.position.y = (tType === 3 ? 0.14 : 0) + Math.abs(Math.sin(performance.now() * 0.013)) * 0.13;
-    } else {
-      const tType = getTerrainAt(player.x, player.z);
-      playerGroup.position.y = tType === 3 ? 0.14 : 0;
-    }
-
-    playerGroup.position.x = player.x;
-    playerGroup.position.z = player.z;
-    playerGroup.rotation.y = player.yaw;
-
-    if (player.swingTimer > 0) {
-      player.swingTimer -= dt;
-      weaponPivot.rotation.x = Math.sin((1 - player.swingTimer / 0.26) * Math.PI) * 1.4;
-    } else {
-      weaponPivot.rotation.x = 0;
-    }
-
-    camera.position.lerp(new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z), dt * 6);
-    camera.lookAt(player.x, 0.8, player.z);
 
     // Defensive Towers Auto-Fire (Drops loot on ground upon kill!)
     for (const s of structures) {
@@ -3603,11 +3761,23 @@
       const b = beasts[i];
       if (b.slowTimer > 0) b.slowTimer -= dt;
       if (b.fleeTimer > 0) b.fleeTimer -= dt;
-      const distP = Math.hypot(player.x - b.x, player.z - b.z);
+      // Find nearest alive survivor (local player if alive, or alive co-op teammates)
+      let targetX = player.x, targetZ = player.z, isLocalTarget = !player.dead;
+      let distP = player.dead ? 9999 : Math.hypot(player.x - b.x, player.z - b.z);
+      for (const p of peers.values()) {
+        if (p.dead || p.hp <= 0) continue;
+        const dp = Math.hypot(p.x - b.x, p.z - b.z);
+        if (dp < distP) {
+          distP = dp;
+          targetX = p.x;
+          targetZ = p.z;
+          isLocalTarget = false;
+        }
+      }
 
       if (b.passive) {
         if (distP < 4.2 || b.fleeTimer > 0) {
-          const fleeAng = Math.atan2(b.x - player.x, b.z - player.z);
+          const fleeAng = Math.atan2(b.x - targetX, b.z - targetZ);
           b.mesh.rotation.y = fleeAng;
           const vx = Math.sin(fleeAng) * b.spd * dt;
           const vz = Math.cos(fleeAng) * b.spd * dt;
@@ -3621,8 +3791,8 @@
       if (!b.aggressiveNight && !isNight && distP > 10) continue;
 
       const distFromCenter = Math.hypot(b.x, b.z);
-      let goalX = player.x, goalZ = player.z;
-      if (distFromCenter > 22.5 && Math.hypot(player.x, player.z) < 22.0) {
+      let goalX = targetX, goalZ = targetZ;
+      if (distFromCenter > 22.5 && Math.hypot(targetX, targetZ) < 22.0) {
         const passes = [
           { x: 0, z: -23.5 }, { x: 0, z: 23.5 }, { x: -23.5, z: 0 }, { x: 23.5, z: 0 }
         ];
@@ -3668,15 +3838,31 @@
         b.atkCd -= dt;
         if (b.atkCd <= 0) {
           b.atkCd = 1.0;
-          player.hp -= b.dmg;
+          if (isLocalTarget && !player.dead) player.hp -= b.dmg;
         }
       }
     }
 
-    if (player.hp <= 0) {
-      running = false;
-      document.getElementById('endStats').textContent = `[${diffCfg.label}] 생존 일수: ${day}일차 / ${TARGET_DAYS}일 | 처치한 야수: ${player.kills}마리`;
-      document.getElementById('endOverlay').classList.remove('hidden');
+    if (player.hp <= 0 && !player.dead) {
+      const aliveTeammates = getAlivePeers();
+      if (inRoom && aliveTeammates.length > 0) {
+        enterSpectatorMode();
+      } else {
+        player.dead = true;
+        running = false;
+        document.getElementById('endStats').textContent = `[${diffCfg.label}] 생존 일수: ${day}일차 / ${TARGET_DAYS}일 | 처치한 야수: ${player.kills}마리`;
+        document.getElementById('endOverlay').classList.remove('hidden');
+      }
+    } else if (player.dead) {
+      // If we are spectating and the last alive teammate also dies, end the match for everyone
+      const aliveTeammates = getAlivePeers();
+      if (aliveTeammates.length === 0) {
+        document.getElementById('spectatorBanner').classList.add('hidden');
+        running = false;
+        document.getElementById('endTitle').textContent = '💀 모든 생존자가 혹한 속에 쓰러졌습니다';
+        document.getElementById('endStats').textContent = `[${diffCfg.label}] 팀 최종 생존 일수: ${day}일차 / ${TARGET_DAYS}일 | 처치한 야수: ${player.kills}마리`;
+        document.getElementById('endOverlay').classList.remove('hidden');
+      }
     }
   }
 
@@ -3726,7 +3912,7 @@
     }
 
     // 2b. Local Player Small Overhead HP Bar
-    const pPos = toScreenPos(player.x, 2.25, player.z);
+    const pPos = !player.dead ? toScreenPos(player.x, 2.25, player.z) : null;
     if (pPos) {
       const pct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
       html += `<div class="hp-float" style="left:${pPos.x.toFixed(1)}px;top:${pPos.y.toFixed(1)}px;">
