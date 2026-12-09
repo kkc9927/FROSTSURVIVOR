@@ -1453,9 +1453,10 @@
   scene.background = new THREE.Color(0x04060d);
   scene.fog = new THREE.FogExp2(0x04060d, 0.015);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const isCoarseDevice = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 960;
+  const renderer = new THREE.WebGLRenderer({ antialias: !isCoarseDevice, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarseDevice ? 1.35 : 1.75));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
@@ -1476,8 +1477,8 @@
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
   sunLight.position.set(22, 38, 18);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.mapSize.width = 1024;
+  sunLight.shadow.mapSize.height = 1024;
   const d = 58;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
@@ -2706,6 +2707,21 @@
   const peers = new Map();
   const PLAYER_COLORS = [0x1d4ed8, 0x059669, 0xd97706, 0x9333ea];
   let peerInstance = null;
+  let prewarmedGuestPeer = null;
+
+  function ensurePrewarmedGuestPeer(cb) {
+    if (prewarmedGuestPeer && !prewarmedGuestPeer.destroyed && prewarmedGuestPeer.open) {
+      if (cb) cb(prewarmedGuestPeer);
+      return;
+    }
+    if (!prewarmedGuestPeer || prewarmedGuestPeer.destroyed) {
+      prewarmedGuestPeer = new Peer({ config: METERED_ICE_CONFIG });
+    }
+    if (cb) {
+      if (prewarmedGuestPeer.open) cb(prewarmedGuestPeer);
+      else prewarmedGuestPeer.once('open', () => cb(prewarmedGuestPeer));
+    }
+  }
 
   // Difficulty Vote State
   let voteActive = false;
@@ -2718,11 +2734,12 @@
     return g;
   }
 
-  function broadcastNet(msg) {
+  function broadcastNet(msg, fast = false) {
     const payload = { ...msg, sender: myId, nick: myNick, room: roomCode };
     for (const p of peers.values()) {
-      if (p.conn && p.conn.open) {
-        try { p.conn.send(payload); } catch (e) {}
+      const ch = (fast && p.fastConn && p.fastConn.open) ? p.fastConn : p.conn;
+      if (ch && ch.open) {
+        try { ch.send(payload); } catch (e) {}
       }
     }
   }
@@ -2826,29 +2843,35 @@
     leaveCurrentRoom(isHost ? '🚪 방을 해산하고 로비로 나왔습니다.' : '🚪 대기방에서 나왔습니다.');
   });
 
-  function registerPeer(peerId, peerNick, peerIsHost = false, conn = null) {
+  function registerPeer(peerId, peerNick, peerIsHost = false, conn = null, fastConn = null) {
     if (!peerId || peerId === myId) return;
     if (!peers.has(peerId)) {
       if (1 + peers.size >= MAX_PLAYERS) return;
       const color = PLAYER_COLORS[(peers.size + 1) % PLAYER_COLORS.length];
       peers.set(peerId, {
         id: peerId, nick: peerNick || '동료', isHost: peerIsHost,
-        conn, mesh: null, x: spawnBaseX, z: spawnBaseZ + 2.8, yaw: 0,
+        conn, fastConn, mesh: null,
+        x: spawnBaseX, z: spawnBaseZ + 2.8, yaw: 0,
+        tx: spawnBaseX, tz: spawnBaseZ + 2.8, tyaw: 0,
+        vx: 0, vz: 0,
         hp: 120, maxHp: 120, dead: false, vote: 'normal', color
       });
       updateLobbyRosterUI();
       showToast(`👋 [${peerNick || '동료'}] 님이 방에 입장했습니다! (${1 + peers.size}/4)`);
-    } else if (conn) {
-      peers.get(peerId).conn = conn;
+    } else {
+      const existing = peers.get(peerId);
+      if (conn) existing.conn = conn;
+      if (fastConn) existing.fastConn = fastConn;
     }
   }
 
-  function bindPeerConnection(conn) {
+  function bindPeerConnection(conn, isFastChannel = false) {
     conn.on('open', () => {
-      conn.send({ type: 'hello', sender: myId, nick: myNick, room: roomCode, isHost });
+      conn.send({ type: 'hello', sender: myId, nick: myNick, room: roomCode, isHost, isFast: isFastChannel });
     });
     conn.on('data', data => handleNetMessage(data, conn));
     conn.on('close', () => {
+      if (isFastChannel) return;
       for (const [pid, p] of peers.entries()) {
         if (p.conn === conn) {
           if (p.mesh) scene.remove(p.mesh);
@@ -2870,9 +2893,11 @@
 
     // Host relays any guest message to other connected guests (star topology)
     if (isHost && srcConn) {
+      const useFast = data.type === 'state';
       for (const p of peers.values()) {
-        if (p.conn && p.conn !== srcConn && p.conn.open) {
-          try { p.conn.send(data); } catch (e) {}
+        const outCh = (useFast && p.fastConn && p.fastConn.open) ? p.fastConn : p.conn;
+        if (outCh && outCh !== srcConn && outCh.open) {
+          try { outCh.send(data); } catch (e) {}
         }
       }
     }
@@ -2890,11 +2915,15 @@
     }
 
     if (data.type === 'hello') {
+      if (data.isFast) {
+        registerPeer(data.sender, data.nick, data.isHost, null, srcConn);
+        return;
+      }
       if (isHost && (gameStartedFlag || (!peers.has(data.sender) && 1 + peers.size >= MAX_PLAYERS))) {
         if (srcConn && srcConn.open) srcConn.send({ type: 'room_full', sender: myId, room: roomCode });
         return;
       }
-      registerPeer(data.sender, data.nick, data.isHost, srcConn);
+      registerPeer(data.sender, data.nick, data.isHost, srcConn, null);
       if (srcConn && srcConn.open) {
         srcConn.send({ type: 'welcome', sender: myId, nick: myNick, room: roomCode, title: roomTitle, isHost });
         if (isHost) {
@@ -2955,13 +2984,16 @@
       }
       const p = peers.get(data.sender);
       if (p) {
-        p.x = data.x; p.z = data.z; p.yaw = data.yaw;
+        if (!p.mesh && running && !data.dead) {
+          p.x = data.x; p.z = data.z; p.yaw = data.yaw;
+          p.mesh = createRemotePlayerMesh(p.color);
+        }
+        p.vx = (data.x - p.tx) / 0.06;
+        p.vz = (data.z - p.tz) / 0.06;
+        p.tx = data.x; p.tz = data.z; p.tyaw = data.yaw;
         p.hp = data.hp; p.maxHp = data.maxHp;
         p.dead = !!data.dead || p.hp <= 0;
-        if (!p.mesh && running && !p.dead) p.mesh = createRemotePlayerMesh(p.color);
         if (p.mesh) {
-          p.mesh.position.set(p.x, 0, p.z);
-          p.mesh.rotation.y = p.yaw;
           p.mesh.visible = !p.dead && getFogStateAt(p.x, p.z) >= 1;
           applyCharacterAppearance(p.mesh, data.wepId || 'basic', data.armId || 'basic', data.bagSlots || 4, data.relId || '');
         }
@@ -3025,7 +3057,7 @@
     });
 
     p.on('connection', conn => {
-      bindPeerConnection(conn);
+      bindPeerConnection(conn, conn.reliable === false);
     });
 
     p.on('error', err => {
@@ -3050,7 +3082,7 @@
     tryClaimLobbySlot(0);
   });
 
-  // Scan all 12 public lobby slots and list active rooms for players to click & join!
+  // Scan public lobby slots using pre-warmed Peer for ultra-fast discovery!
   function scanPublicRooms() {
     if (typeof Peer === 'undefined') return;
     if (inRoom && isHost) {
@@ -3058,14 +3090,14 @@
       return;
     }
     const listBox = document.getElementById('roomListBox');
-    listBox.innerHTML = `<div style="font-size:0.74rem; color:#38bdf8; text-align:center; padding:10px;">🔍 열린 대기방을 검색하는 중... (Metered TURN)</div>`;
+    listBox.innerHTML = `<div style="font-size:0.74rem; color:#38bdf8; text-align:center; padding:10px;">⚡ 열린 대기방을 빠르게 검색 중...</div>`;
 
-    const scannerPeer = new Peer({ config: METERED_ICE_CONFIG });
-    const discovered = new Map();
-
-    scannerPeer.on('open', () => {
+    ensurePrewarmedGuestPeer(p => {
+      const discovered = new Map();
+      const probeConns = [];
       for (const slotId of LOBBY_SLOTS) {
-        const c = scannerPeer.connect(slotId, { reliable: true });
+        const c = p.connect(slotId, { reliable: true });
+        probeConns.push(c);
         c.on('open', () => {
           c.send({ type: 'probe_room', sender: myId, room: slotId });
         });
@@ -3074,18 +3106,20 @@
             discovered.set(slotId, d);
             renderDiscoveredRooms(discovered);
           }
-          setTimeout(() => { try { c.close(); } catch (e) {} }, 200);
+          try { c.close(); } catch (e) {}
         });
       }
 
       setTimeout(() => {
-        try { scannerPeer.destroy(); } catch (e) {}
+        for (const c of probeConns) {
+          try { if (c.open) c.close(); } catch (e) {}
+        }
         if (discovered.size === 0) {
           listBox.innerHTML = `<div style="font-size:0.73rem; color:#94a3b8; text-align:center; padding:10px;">
             현재 열린 대기방이 없습니다. <b>[👑 방 만들기]</b>로 새 방을 만들어 보세요!
           </div>`;
         }
-      }, 3200);
+      }, 1500);
     });
   }
 
@@ -3115,22 +3149,29 @@
     isHost = false;
     inRoom = true;
     updateLobbyRosterUI();
-    document.getElementById('txtRoomState').textContent = `⏳ [${titleStr}] 방에 입장 중...`;
+    document.getElementById('txtRoomState').textContent = `⚡ [${titleStr}] 즉시 입장 중...`;
     openRoomModal();
 
-    peerInstance = new Peer({ config: METERED_ICE_CONFIG });
-    peerInstance.on('open', () => {
-      const conn = peerInstance.connect(slotId, { reliable: true });
-      bindPeerConnection(conn);
+    ensurePrewarmedGuestPeer(p => {
+      peerInstance = p;
+      prewarmedGuestPeer = null; // Hand over ownership to active session
+      const relConn = peerInstance.connect(slotId, { reliable: true });
+      const fastConn = peerInstance.connect(slotId, { reliable: false });
+      bindPeerConnection(relConn, false);
+      bindPeerConnection(fastConn, true);
     });
-    peerInstance.on('error', err => {
-      document.getElementById('txtRoomState').textContent = `⚠️ 방 입장 실패 (${err.type})`;
-    });
+    if (peerInstance) {
+      peerInstance.on('error', err => {
+        document.getElementById('txtRoomState').textContent = `⚠️ 방 입장 실패 (${err.type})`;
+      });
+    }
   };
 
   document.getElementById('btnScanRooms').addEventListener('click', scanPublicRooms);
-  // Automatically scan open rooms when page loads!
-  window.addEventListener('load', () => setTimeout(scanPublicRooms, 700));
+  // Pre-warm PeerJS signaling connection immediately on load so room scan & join happen with zero cold-start delay!
+  window.addEventListener('load', () => {
+    ensurePrewarmedGuestPeer(() => scanPublicRooms());
+  });
 
   // --- IN-GAME DIFFICULTY VOTE LOGIC ---
   function openDifficultyVote() {
@@ -4424,22 +4465,31 @@
     }
   });
 
+  const TARGET_FRAME_MS = 1000 / 35; // Steady 35 FPS cap: zero overheating & silky frame pacing
   function loop(now) {
     if (!running) return;
-    const dt = Math.min(0.1, (now - lastTime) / 1000);
-    lastTime = now;
+    requestAnimationFrame(loop);
+
+    const elapsedMs = now - lastTime;
+    if (elapsedMs < TARGET_FRAME_MS) return;
+
+    const dt = Math.min(0.1, elapsedMs / 1000);
+    lastTime = now - (elapsedMs % TARGET_FRAME_MS);
 
     update(dt);
     updateFogOfWar();
     drawMinimap();
     renderer.render(scene, camera);
-    renderWorldLabels();
-    updateHUD();
-
-    requestAnimationFrame(loop);
+    labelUiTimer -= dt;
+    if (labelUiTimer <= 0) {
+      labelUiTimer = 0.066;
+      renderWorldLabels();
+      updateHUD();
+    }
   }
 
   let netSyncTimer = 0;
+  let labelUiTimer = 0;
   function update(dt) {
     // Handle In-Game Difficulty Vote Countdown
     if (voteActive) {
@@ -4451,20 +4501,44 @@
       return; // Pause survival timers while players vote on difficulty
     }
 
-    // Broadcast player position & state (plus authoritative host clock) to peers
+    // Broadcast player position & state over low-latency unreliable channel (~18Hz) & smoothly interpolate peers
     if (inRoom) {
       netSyncTimer -= dt;
       if (netSyncTimer <= 0) {
-        netSyncTimer = 0.08;
+        netSyncTimer = 0.085;
         broadcastNet({
           type: 'state', isHost,
-          x: player.x, z: player.z, yaw: player.yaw,
-          hp: player.hp, maxHp: player.maxHp, dead: player.dead,
+          x: Math.round(player.x * 100) / 100,
+          z: Math.round(player.z * 100) / 100,
+          yaw: Math.round(player.yaw * 100) / 100,
+          hp: Math.ceil(player.hp), maxHp: player.maxHp, dead: player.dead,
           wepId: player.weapon.id, armId: player.armor.id, bagSlots: player.bagSlots, relId: player.relic ? player.relic.id : '',
           day: isHost ? day : undefined,
           isNight: isHost ? isNight : undefined,
-          phaseTimer: isHost ? phaseTimer : undefined
-        });
+          phaseTimer: isHost ? Math.round(phaseTimer * 10) / 10 : undefined
+        }, true);
+      }
+
+      // Smoothly interpolate all remote teammates at 60fps
+      const blend = Math.min(1, dt * 12);
+      for (const p of peers.values()) {
+        if (p.dead || !p.mesh) continue;
+        p.x += (p.tx - p.x) * blend;
+        p.z += (p.tz - p.z) * blend;
+        // Shortest-angle yaw interpolation
+        let dyaw = p.tyaw - p.yaw;
+        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+        p.yaw += dyaw * blend;
+
+        const moving = Math.hypot(p.tx - p.x, p.tz - p.z) > 0.04;
+        const tType = getTerrainAt(p.x, p.z);
+        p.mesh.position.set(
+          p.x,
+          (tType === 3 ? 0.14 : 0) + (moving ? Math.abs(Math.sin(performance.now() * 0.013)) * 0.13 : 0),
+          p.z
+        );
+        p.mesh.rotation.y = p.yaw;
       }
     }
 
