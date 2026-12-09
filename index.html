@@ -1487,6 +1487,72 @@
   sunLight.shadow.bias = -0.0005;
   scene.add(sunLight);
 
+
+  // --- SUBTLE ARCTIC SNOWFALL & BLIZZARD PARTICLE SYSTEM (NON-INTRUSIVE BACKGROUND ATMOSPHERE) ---
+  const SNOW_COUNT = isCoarseDevice ? 320 : 520;
+  const snowGeo = new THREE.BufferGeometry();
+  const snowPositions = new Float32Array(SNOW_COUNT * 3);
+  const snowSeeds = new Float32Array(SNOW_COUNT * 2);
+  for (let i = 0; i < SNOW_COUNT; i++) {
+    snowPositions[i * 3]     = (Math.random() - 0.5) * 68;
+    snowPositions[i * 3 + 1] = Math.random() * 24;
+    snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 68;
+    snowSeeds[i * 2]         = 0.7 + Math.random() * 0.7;
+    snowSeeds[i * 2 + 1]     = Math.random() * Math.PI * 2;
+  }
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+
+  // Soft circular snowflake texture so flakes look delicate and never harsh
+  const snowTexCanvas = document.createElement('canvas');
+  snowTexCanvas.width = 32; snowTexCanvas.height = 32;
+  const sctx = snowTexCanvas.getChannelData ? null : snowTexCanvas.getContext('2d');
+  const grad = sctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  grad.addColorStop(0, 'rgba(240, 249, 255, 0.95)');
+  grad.addColorStop(0.5, 'rgba(224, 242, 254, 0.45)');
+  grad.addColorStop(1, 'rgba(224, 242, 254, 0.0)');
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, 32, 32);
+  const snowTexture = new THREE.CanvasTexture(snowTexCanvas);
+
+  const snowMat = new THREE.PointsMaterial({
+    size: 0.34,
+    map: snowTexture,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  snowPoints.frustumCulled = false;
+  scene.add(snowPoints);
+
+  function updateSnowfall(dt, focusX, focusZ, nightMode) {
+    const pos = snowGeo.attributes.position.array;
+    const fallSpd = nightMode ? 7.2 : 3.6;
+    const windX   = nightMode ? 6.8 : 2.1;
+    const windZ   = nightMode ? 2.6 : 0.8;
+    snowMat.opacity = nightMode ? 0.68 : 0.44;
+    snowMat.size    = nightMode ? 0.38 : 0.32;
+
+    const nowT = performance.now() * 0.0015;
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const idx = i * 3;
+      const spdMult = snowSeeds[i * 2];
+      const phase   = snowSeeds[i * 2 + 1];
+
+      pos[idx]     += (windX * spdMult + Math.sin(nowT + phase) * 0.65) * dt;
+      pos[idx + 1] -= fallSpd * spdMult * dt;
+      pos[idx + 2] += (windZ * spdMult + Math.cos(nowT + phase) * 0.45) * dt;
+
+      if (pos[idx + 1] < 0.2) pos[idx + 1] = 24.0;
+      if (pos[idx] - focusX > 34) pos[idx] -= 68;
+      else if (pos[idx] - focusX < -34) pos[idx] += 68;
+      if (pos[idx + 2] - focusZ > 34) pos[idx + 2] -= 68;
+      else if (pos[idx + 2] - focusZ < -34) pos[idx + 2] += 68;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+  }
+
   // --- 3. VARIED TERRAIN (IMPASSABLE WATERWAYS, WOODEN BRIDGES & CLIFFS) ---
   const MAP_SIZE = 180;
   const HALF_MAP = 90;
@@ -1751,12 +1817,17 @@
     return qty - remaining; // Returns actually added amount
   }
 
-  function spawnGroundDrop(itemId, qty, x, z) {
+  let dropSeq = 0;
+  function spawnGroundDrop(itemId, qty, x, z, syncInfo = null) {
     if (qty <= 0) return;
     const meta = ITEM_META[itemId];
+    if (!meta) return;
+    const dropId = syncInfo ? syncInfo.dropId : `${myId}_d${++dropSeq}`;
+    if (groundItems.some(item => item.dropId === dropId)) return;
+
     const g = new THREE.Group();
-    const ox = x + (Math.random() - 0.5) * 1.4;
-    const oz = z + (Math.random() - 0.5) * 1.4;
+    const ox = syncInfo ? syncInfo.x : (x + (Math.random() - 0.5) * 1.4);
+    const oz = syncInfo ? syncInfo.z : (z + (Math.random() - 0.5) * 1.4);
     g.position.set(ox, 0.35, oz);
 
     const mesh = new THREE.Mesh(
@@ -1781,7 +1852,11 @@
     g.add(ring);
 
     scene.add(g);
-    groundItems.push({ id: itemId, qty, x: ox, z: oz, mesh: g, phase: Math.random() * Math.PI * 2 });
+    groundItems.push({ dropId, id: itemId, qty, x: ox, z: oz, mesh: g, phase: Math.random() * Math.PI * 2 });
+
+    if (!syncInfo && inRoom) {
+      broadcastNet({ type: 'drop_spawn', dropId, itemId, qty, x: ox, z: oz });
+    }
   }
 
   function giveOrDropItem(itemId, qty, dropX, dropZ) {
@@ -1820,6 +1895,9 @@
     best.qty -= added;
     SoundEngine.playPickup();
     showToast(`🤲 [${ITEM_META[best.id].name} x${added}] 인벤토리에 획득!`);
+    if (inRoom && best.dropId) {
+      broadcastNet({ type: 'drop_pickup', dropId: best.dropId, remQty: best.qty });
+    }
     if (best.qty <= 0) {
       scene.remove(best.mesh);
       groundItems.splice(groundItems.indexOf(best), 1);
@@ -2325,7 +2403,7 @@
     const light = new THREE.PointLight(0xff7b29, 2.3, 18);
     light.position.set(0, 2.3, 0); light.castShadow = true; group.add(light);
     scene.add(group);
-    return { group, flame, light, x, z, fuel: 100, maxFuel: 100, isMain: true, sight: 11 };
+    return { id: `cf_${Math.round(x)}_${Math.round(z)}`, group, flame, light, x, z, fuel: 100, maxFuel: 100, isMain: true, sight: 11 };
   }
 
   function createPineTree(x, z) {
@@ -2988,14 +3066,49 @@
           p.x = data.x; p.z = data.z; p.yaw = data.yaw;
           p.mesh = createRemotePlayerMesh(p.color);
         }
-        p.vx = (data.x - p.tx) / 0.06;
-        p.vz = (data.z - p.tz) / 0.06;
+        p.vx = (data.x - p.tx) / 0.045;
+        p.vz = (data.z - p.tz) / 0.045;
         p.tx = data.x; p.tz = data.z; p.tyaw = data.yaw;
         p.hp = data.hp; p.maxHp = data.maxHp;
         p.dead = !!data.dead || p.hp <= 0;
+        p.boarded = !!data.boarded;
         if (p.mesh) {
-          p.mesh.visible = !p.dead && getFogStateAt(p.x, p.z) >= 1;
+          p.mesh.visible = !p.dead && !p.boarded && getFogStateAt(p.x, p.z) >= 1;
           applyCharacterAppearance(p.mesh, data.wepId || 'basic', data.armId || 'basic', data.bagSlots || 4, data.relId || '');
+        }
+      }
+
+      // Guest synchronizes all animals and campfire fuel directly from Host's authoritative snapshot
+      if (!isHost && data.isHost) {
+        if (Array.isArray(data.beasts)) {
+          const seenIds = new Set();
+          for (const sb of data.beasts) {
+            seenIds.add(sb.id);
+            let localB = beasts.find(x => x.id === sb.id);
+            if (!localB) {
+              spawnBeast(sb.x, sb.z, sb.kind, !sb.passive, sb.id, sb.hp, sb.maxHp);
+              localB = beasts.find(x => x.id === sb.id);
+            }
+            if (localB) {
+              localB.tx = sb.x;
+              localB.tz = sb.z;
+              localB.tyaw = sb.yaw;
+              localB.hp = sb.hp;
+              localB.maxHp = sb.maxHp;
+            }
+          }
+          for (let i = beasts.length - 1; i >= 0; i--) {
+            if (!seenIds.has(beasts[i].id)) {
+              scene.remove(beasts[i].mesh);
+              beasts.splice(i, 1);
+            }
+          }
+        }
+        if (Array.isArray(data.campfires)) {
+          for (const sc of data.campfires) {
+            const lc = campfires.find(c => c.id === sc.id);
+            if (lc) lc.fuel = sc.fuel;
+          }
         }
       }
     } else if (data.type === 'build_sync') {
@@ -3009,11 +3122,83 @@
         mesh.rotation.y = data.yaw;
         scene.add(mesh);
         structures.push({
-          id: data.bId, name: data.name, mesh, x: data.x, z: data.z, yaw: data.yaw,
+          uid: data.uid || `st_${data.x}_${data.z}`, id: data.bId, name: data.name, mesh, x: data.x, z: data.z, yaw: data.yaw,
           isBlocker: data.isBlocker, hp: data.hp, maxHp: data.hp, sight: data.sight, cd: 0, prodTimer: 0
         });
         if (data.bId === 'rescue_beacon') {
           triggerRescueHelicopterEvent(data.x, data.z);
+        }
+      }
+    } else if (data.type === 'res_break') {
+      const rIdx = resources.findIndex(r => r.id === data.resId);
+      if (rIdx !== -1) {
+        scene.remove(resources[rIdx].mesh);
+        resources.splice(rIdx, 1);
+      }
+    } else if (data.type === 'res_spawn') {
+      if (!resources.some(r => r.id === data.resId)) {
+        const node = data.rType === 'tree' ? createPineTree(data.x, data.z)
+          : (data.rType === 'rock' ? createRock(data.x, data.z)
+          : (data.rType === 'crystal' ? createCrystalNode(data.x, data.z)
+          : createBerryBush(data.x, data.z)));
+        registerResourceNode(node, data.resId);
+      }
+    } else if (data.type === 'drop_spawn') {
+      spawnGroundDrop(data.itemId, data.qty, data.x, data.z, { dropId: data.dropId, x: data.x, z: data.z });
+    } else if (data.type === 'drop_pickup') {
+      const dIdx = groundItems.findIndex(gi => gi.dropId === data.dropId);
+      if (dIdx !== -1) {
+        if (data.remQty <= 0) {
+          scene.remove(groundItems[dIdx].mesh);
+          groundItems.splice(dIdx, 1);
+        } else {
+          groundItems[dIdx].qty = data.remQty;
+        }
+      }
+    } else if (data.type === 'beast_spawn') {
+      spawnBeast(data.x, data.z, data.kind, data.aggressiveNight, data.bId, data.hp, data.maxHp);
+    } else if (data.type === 'beast_hit') {
+      if (isHost) {
+        const tb = beasts.find(x => x.id === data.bId);
+        if (tb) applyDamageToBeast(tb, data.dmg, data.yaw, false);
+      }
+    } else if (data.type === 'beast_kill') {
+      const bIdx = beasts.findIndex(x => x.id === data.bId);
+      if (bIdx !== -1) {
+        scene.remove(beasts[bIdx].mesh);
+        beasts.splice(bIdx, 1);
+      }
+    } else if (data.type === 'cf_stoke') {
+      const cf = campfires.find(c => c.id === data.cfId);
+      if (cf) cf.fuel = Math.max(cf.fuel, data.fuel);
+    } else if (data.type === 'struct_dmg') {
+      const st = structures.find(s => s.uid === data.uid);
+      if (st) st.hp = data.hp;
+    } else if (data.type === 'struct_destroy') {
+      const sIdx = structures.findIndex(s => s.uid === data.uid);
+      if (sIdx !== -1) {
+        showToast(`⚠️ [${structures[sIdx].name}] 건물이 파괴되었습니다!`);
+        scene.remove(structures[sIdx].mesh);
+        structures.splice(sIdx, 1);
+      }
+    } else if (data.type === 'heli_takeoff') {
+      if (rescueHeli && rescueHeli.state !== 'takeoff') {
+        rescueHeli.state = 'takeoff';
+        rescueHeli.boardingRing.visible = false;
+        rescueHeli.takeoffTimer = 0;
+        SoundEngine.playVictoryFanfare();
+        document.getElementById('heliBannerText').textContent = '🛫 전원 탑승 완료! 혹한의 설원을 탈출합니다!';
+      }
+    } else if (data.type === 'game_end_sync') {
+      if (running) {
+        document.getElementById('heliBanner').classList.add('hidden');
+        document.getElementById('spectatorBanner').classList.add('hidden');
+        running = false;
+        document.getElementById('endTitle').textContent = data.title;
+        document.getElementById('endStats').textContent = data.stats;
+        document.getElementById('endOverlay').classList.remove('hidden');
+        if (data.victory) {
+          setInterval(() => SoundEngine.update(0.15, { isNight: false, maxWarmth: 0, danger: false, heliState: null, victory: true }), 150);
         }
       }
     }
@@ -3243,9 +3428,10 @@
   let spawnBaseZ = 0;
 
   function pickRandomStartLocation() {
+    const rng = makeSeededRng(mapSeed + 4219);
     for (let tries = 0; tries < 200; tries++) {
-      const rx = (Math.random() - 0.5) * 124; // -62 .. +62
-      const rz = (Math.random() - 0.5) * 124;
+      const rx = (rng() - 0.5) * 124; // -62 .. +62
+      const rz = (rng() - 0.5) * 124;
       // Ensure 5x5 area around spawn is passable snowland (not cliff=1 or river=2)
       let clear = true;
       for (let dz = -4; dz <= 4; dz += 2) {
@@ -3303,8 +3489,24 @@
     return true;
   }
 
+  let nextResSeq = 1;
+  function registerResourceNode(node, customId = null) {
+    node.id = customId || `res_${nextResSeq++}`;
+    resources.push(node);
+    return node;
+  }
+
+  function makeSeededRng(seedVal) {
+    let s = (seedVal >>> 0) || 123456789;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
   function initWorld(repick = true) {
     if (repick) pickRandomStartLocation();
+    const rng = makeSeededRng(mapSeed + 9973);
     campfires.push(createMainCampfire(spawnBaseX, spawnBaseZ));
     player.x = spawnBaseX;
     player.z = spawnBaseZ + 2.8;
@@ -3318,11 +3520,11 @@
       let placed = 0, tries = 0;
       while (placed < count && tries < count * 12) {
         tries++;
-        const rx = (Math.random() - 0.5) * 164;
-        const rz = (Math.random() - 0.5) * 164;
+        const rx = (rng() - 0.5) * 164;
+        const rz = (rng() - 0.5) * 164;
         if (Math.hypot(rx - spawnBaseX, rz - spawnBaseZ) < minDistFromBase) continue;
         if (getTerrainAt(rx, rz) === 0) {
-          resources.push(creator(rx, rz));
+          registerResourceNode(creator(rx, rz));
           placed++;
         }
       }
@@ -3337,12 +3539,12 @@
     let nearRocks = 0, nrTries = 0;
     while (nearRocks < 8 && nrTries < 120) {
       nrTries++;
-      const a = Math.random() * Math.PI * 2;
-      const dist = 7.0 + Math.random() * 15.0;
+      const a = rng() * Math.PI * 2;
+      const dist = 7.0 + rng() * 15.0;
       const rx = spawnBaseX + Math.cos(a) * dist;
       const rz = spawnBaseZ + Math.sin(a) * dist;
       if (getTerrainAt(rx, rz) === 0) {
-        resources.push(createRock(rx, rz));
+        registerResourceNode(createRock(rx, rz));
         nearRocks++;
       }
     }
@@ -3351,8 +3553,8 @@
     let spawnedWild = 0, wTries = 0;
     while (spawnedWild < 18 && wTries < 160) {
       wTries++;
-      const bx = (Math.random() - 0.5) * 156;
-      const bz = (Math.random() - 0.5) * 156;
+      const bx = (rng() - 0.5) * 156;
+      const bz = (rng() - 0.5) * 156;
       if (Math.hypot(bx - spawnBaseX, bz - spawnBaseZ) < 12) continue;
       if (canWalkAt(bx, bz)) {
         spawnBeast(bx, bz, wildKinds[spawnedWild % wildKinds.length], false);
@@ -3634,8 +3836,9 @@
         rescue_beacon: 1200
       };
       const isBlocker = ['wood_wall', 'stone_wall', 'steel_wall'].includes(bDef.id);
+      const uid = `st_${myId}_${Date.now()}_${structures.length}`;
       structures.push({
-        id: bDef.id, name: bDef.name, mesh, x: bx, z: bz, yaw,
+        uid, id: bDef.id, name: bDef.name, mesh, x: bx, z: bz, yaw,
         isBlocker, hp: hpMap[bDef.id] || 280, maxHp: hpMap[bDef.id] || 280, sight: bDef.sight, cd: 0, prodTimer: 0
       });
     }
@@ -3645,8 +3848,9 @@
     if (inRoom) {
       const hpVal = structures.length > 0 ? structures[structures.length - 1].maxHp : 280;
       const blockerVal = ['wood_wall', 'stone_wall', 'steel_wall'].includes(bDef.id);
+      const lastUid = structures.length > 0 ? structures[structures.length - 1].uid : '';
       broadcastNet({
-        type: 'build_sync', bId: bDef.id, name: bDef.name,
+        type: 'build_sync', uid: lastUid, bId: bDef.id, name: bDef.name,
         x: bx, z: bz, yaw, isBlocker: blockerVal, hp: hpVal, sight: bDef.sight
       });
     }
@@ -3990,7 +4194,9 @@
         return;
       }
 
-      hitBeast.hp -= atkPower;
+      applyDamageToBeast(hitBeast, atkPower, player.yaw, true);
+      return;
+      if (false) { hitBeast.hp -= atkPower;
       hitBeast.fleeTimer = 1.4;
       SoundEngine.playBeastHit(hitBeast.kind, hitBeast.hp <= 0);
       const nx = hitBeast.x + Math.sin(player.yaw) * 0.85;
@@ -4007,7 +4213,7 @@
         const lMsg = gotLeather > 0 ? ` (가죽 +${gotLeather} 드랍!)` : '';
         showToast(`${hitBeast.icon} ${hitBeast.label} 사냥!${lMsg} 바닥 전리품을 [E]로 주우세요!`);
       }
-      return;
+      } return;
     }
 
     let hitRes = null, bestR = 2.9;
@@ -4026,6 +4232,7 @@
       if (hitRes.hp <= 0) {
         scene.remove(hitRes.mesh);
         resources.splice(resources.indexOf(hitRes), 1);
+        if (inRoom && hitRes.id) broadcastNet({ type: 'res_break', resId: hitRes.id });
         const bonus = gatherPower - 1;
         if (hitRes.type === 'tree') {
           spawnGroundDrop('wood', 6 + bonus * 3, hitRes.x, hitRes.z);
@@ -4100,6 +4307,7 @@
     if (getTotalItemCount('wood') >= 5 && nearest.fuel < 92) {
       payCost({ wood: 5 });
       nearest.fuel = Math.min(nearest.maxFuel, nearest.fuel + 45);
+      if (inRoom) broadcastNet({ type: 'cf_stoke', cfId: nearest.id, fuel: nearest.fuel });
       if (!acted) showToast('🔥 모닥불에 장작을 투입했습니다!');
       acted = true;
     }
@@ -4178,7 +4386,45 @@
     }
   };
 
-  function spawnBeast(bx, bz, kind, aggressiveNight) {
+  let nextBeastSeq = 1;
+
+  function applyDamageToBeast(targetBeast, dmgAmount, knockYaw = null, isLocalAttacker = true) {
+    if (!targetBeast || !beasts.includes(targetBeast)) return;
+    if (inRoom && !isHost) {
+      // Guest sends hit request to Host so HP, knockback, kill & loot drops are 100% synchronized
+      SoundEngine.playBeastHit(targetBeast.kind, targetBeast.hp - dmgAmount <= 0);
+      broadcastNet({ type: 'beast_hit', bId: targetBeast.id, dmg: dmgAmount, yaw: knockYaw });
+      return;
+    }
+
+    targetBeast.hp -= dmgAmount;
+    targetBeast.fleeTimer = 1.4;
+    if (isLocalAttacker) SoundEngine.playBeastHit(targetBeast.kind, targetBeast.hp <= 0);
+    if (knockYaw !== null) {
+      const nx = targetBeast.x + Math.sin(knockYaw) * 0.85;
+      const nz = targetBeast.z + Math.cos(knockYaw) * 0.85;
+      if (canWalkAt(nx, nz)) { targetBeast.x = nx; targetBeast.z = nz; }
+    }
+    if (targetBeast.hp <= 0 && beasts.includes(targetBeast)) {
+      const deadId = targetBeast.id;
+      scene.remove(targetBeast.mesh);
+      beasts.splice(beasts.indexOf(targetBeast), 1);
+      if (inRoom && isHost) broadcastNet({ type: 'beast_kill', bId: deadId });
+
+      spawnGroundDrop('rawMeat', targetBeast.meat, targetBeast.x, targetBeast.z);
+      const gotLeather = Math.random() < targetBeast.leatherChance ? targetBeast.leatherQty : 0;
+      if (gotLeather > 0) spawnGroundDrop('leather', gotLeather, targetBeast.x, targetBeast.z);
+      if (isLocalAttacker) {
+        player.kills++;
+        const lMsg = gotLeather > 0 ? ` (가죽 +${gotLeather} 드랍!)` : '';
+        showToast(`${targetBeast.icon} ${targetBeast.label} 사냥!${lMsg} 바닥 전리품을 [E]로 주우세요!`);
+      }
+    }
+  }
+
+  function spawnBeast(bx, bz, kind, aggressiveNight, forcedId = null, forcedHp = null, forcedMaxHp = null) {
+    const bId = forcedId || `beast_${nextBeastSeq++}`;
+    if (beasts.some(x => x.id === bId)) return;
     const spec = BEAST_SPECS[kind] || BEAST_SPECS.wolf;
     const wg = new THREE.Group();
     wg.position.set(bx, 0, bz);
@@ -4218,17 +4464,21 @@
     wg.visible = false;
     scene.add(wg);
 
+    const calcMaxHp = forcedMaxHp || Math.round((spec.hp + (spec.passive ? 0 : day * 16)) * (spec.passive ? 1 : diffCfg.enemyHpMult));
+    const calcHp = forcedHp !== null ? forcedHp : calcMaxHp;
     beasts.push({
-      mesh: wg, x: bx, z: bz, kind,
-      icon: spec.icon, label: spec.label, passive: spec.passive,
+      id: bId, mesh: wg, x: bx, z: bz, tx: bx, tz: bz, yaw: 0, tyaw: 0,
+      kind, icon: spec.icon, label: spec.label, passive: spec.passive,
       aggressiveNight,
-      hp: Math.round((spec.hp + (spec.passive ? 0 : day * 16)) * (spec.passive ? 1 : diffCfg.enemyHpMult)),
-      maxHp: Math.round((spec.hp + (spec.passive ? 0 : day * 16)) * (spec.passive ? 1 : diffCfg.enemyHpMult)),
+      hp: calcHp, maxHp: calcMaxHp,
       spd: spec.spd * (spec.passive ? 1 : diffCfg.enemySpdMult),
       dmg: Math.round(spec.dmg * diffCfg.enemyDmgMult),
       meat: spec.meat, leatherChance: spec.leatherChance, leatherQty: spec.leatherQty,
       atkCd: 0, slowTimer: 0, fleeTimer: 0
     });
+    if (!forcedId && inRoom && isHost) {
+      broadcastNet({ type: 'beast_spawn', bId, kind, x: bx, z: bz, aggressiveNight, hp: calcHp, maxHp: calcMaxHp });
+    }
   }
 
   function spawnNightRaider() {
@@ -4501,37 +4751,51 @@
       return; // Pause survival timers while players vote on difficulty
     }
 
-    // Broadcast player position & state over low-latency unreliable channel (~18Hz) & smoothly interpolate peers
+    // Broadcast player position & state over low-latency unreliable channel (~22Hz) & dead-reckoning interpolation
     if (inRoom) {
       netSyncTimer -= dt;
       if (netSyncTimer <= 0) {
-        netSyncTimer = 0.085;
+        netSyncTimer = 0.045;
         broadcastNet({
           type: 'state', isHost,
           x: Math.round(player.x * 100) / 100,
           z: Math.round(player.z * 100) / 100,
           yaw: Math.round(player.yaw * 100) / 100,
           hp: Math.ceil(player.hp), maxHp: player.maxHp, dead: player.dead,
+          boarded: rescueHeli ? !!rescueHeli.boardedLocal : false,
           wepId: player.weapon.id, armId: player.armor.id, bagSlots: player.bagSlots, relId: player.relic ? player.relic.id : '',
           day: isHost ? day : undefined,
           isNight: isHost ? isNight : undefined,
-          phaseTimer: isHost ? Math.round(phaseTimer * 10) / 10 : undefined
+          phaseTimer: isHost ? Math.round(phaseTimer * 10) / 10 : undefined,
+          beasts: isHost ? beasts.map(b => ({
+            id: b.id, kind: b.kind,
+            x: Math.round(b.x * 10) / 10,
+            z: Math.round(b.z * 10) / 10,
+            yaw: Math.round(b.mesh.rotation.y * 10) / 10,
+            hp: Math.ceil(b.hp), maxHp: b.maxHp,
+            passive: b.passive
+          })) : undefined,
+          campfires: isHost ? campfires.map(c => ({ id: c.id, fuel: Math.round(c.fuel * 10) / 10 })) : undefined
         }, true);
       }
 
-      // Smoothly interpolate all remote teammates at 60fps
-      const blend = Math.min(1, dt * 12);
+      // Crisp dead-reckoning + exponential interpolation to eliminate perceived movement lag
+      const blend = Math.min(1, dt * 20);
       for (const p of peers.values()) {
         if (p.dead || !p.mesh) continue;
-        p.x += (p.tx - p.x) * blend;
-        p.z += (p.tz - p.z) * blend;
+        // Slight velocity lead (~35ms) compensates for network transit latency
+        const leadX = p.tx + Math.max(-0.45, Math.min(0.45, (p.vx || 0) * 0.035));
+        const leadZ = p.tz + Math.max(-0.45, Math.min(0.45, (p.vz || 0) * 0.035));
+        p.x += (leadX - p.x) * blend;
+        p.z += (leadZ - p.z) * blend;
+
         // Shortest-angle yaw interpolation
         let dyaw = p.tyaw - p.yaw;
         while (dyaw > Math.PI) dyaw -= Math.PI * 2;
         while (dyaw < -Math.PI) dyaw += Math.PI * 2;
         p.yaw += dyaw * blend;
 
-        const moving = Math.hypot(p.tx - p.x, p.tz - p.z) > 0.04;
+        const moving = Math.hypot(leadX - p.x, leadZ - p.z) > 0.03 || Math.hypot(p.vx || 0, p.vz || 0) > 0.4;
         const tType = getTerrainAt(p.x, p.z);
         p.mesh.position.set(
           p.x,
@@ -4561,14 +4825,14 @@
             const dist = 16 + Math.random() * 46;
             const rx = (Math.random() - 0.5) * 160, rz = (Math.random() - 0.5) * 160;
             if (getTerrainAt(rx, rz) === 0) {
-              if (i % 4 === 0) resources.push(createPineTree(rx, rz));
-              else if (i % 4 === 1) resources.push(createRock(rx, rz));
-              else if (i % 4 === 2) resources.push(createCrystalNode(rx, rz));
-              else resources.push(createBerryBush(rx, rz));
+              const rType = i % 4 === 0 ? 'tree' : (i % 4 === 1 ? 'rock' : (i % 4 === 2 ? 'crystal' : 'berry'));
+              const node = rType === 'tree' ? createPineTree(rx, rz) : (rType === 'rock' ? createRock(rx, rz) : (rType === 'crystal' ? createCrystalNode(rx, rz) : createBerryBush(rx, rz)));
+              registerResourceNode(node);
+              if (inRoom && isHost) broadcastNet({ type: 'res_spawn', resId: node.id, rType, x: rx, z: rz });
             }
           }
         }
-        if (beasts.filter(b => b.passive).length < 8) {
+        if ((!inRoom || isHost) && beasts.filter(b => b.passive).length < 8) {
           for (let i = 0; i < 3; i++) {
             const a = Math.random() * Math.PI * 2;
             const rx = Math.cos(a) * (15 + Math.random() * 30), rz = Math.sin(a) * (15 + Math.random() * 30);
@@ -4581,7 +4845,7 @@
       }
     }
 
-    if (isNight) {
+    if (isNight && (!inRoom || isHost)) {
       const maxNightBeasts = Math.max(2, 4 + day * 2 + diffCfg.nightCountBonus);
       if (nightWaveSpawned < maxNightBeasts) {
         nightSpawnTimer -= dt;
@@ -4603,13 +4867,15 @@
       const berryCount = resources.filter(r => r.type === 'berry').length;
 
       const tryRespawnNode = (creator, minDist, maxDist) => {
+        if (inRoom && !isHost) return false;
         for (let t = 0; t < 25; t++) {
           const a = Math.random() * Math.PI * 2;
           const d = minDist + Math.random() * (maxDist - minDist);
           const rx = spawnBaseX + Math.cos(a) * d;
           const rz = spawnBaseZ + Math.sin(a) * d;
           if (Math.abs(rx) < 82 && Math.abs(rz) < 82 && getTerrainAt(rx, rz) === 0) {
-            resources.push(creator(rx, rz));
+            const node = registerResourceNode(creator(rx, rz));
+            if (inRoom && isHost) broadcastNet({ type: 'res_spawn', resId: node.id, rType: node.type, x: rx, z: rz });
             return true;
           }
         }
@@ -4800,14 +5066,15 @@
         for (const p of peers.values()) {
           if (!p.dead && p.hp > 0) {
             const dp = Math.hypot(p.x - rescueHeli.padX, p.z - rescueHeli.padZ);
-            if (dp < 3.5 && p.mesh) p.mesh.visible = false;
-            else if (dp >= 3.5) allAliveBoarded = false;
+            if ((p.boarded || dp < 3.5) && p.mesh) p.mesh.visible = false;
+            else if (!p.boarded && dp >= 3.5) allAliveBoarded = false;
           }
         }
-        if (allAliveBoarded) {
+        if (allAliveBoarded && (!inRoom || isHost)) {
           rescueHeli.state = 'takeoff';
           rescueHeli.boardingRing.visible = false;
           rescueHeli.takeoffTimer = 0;
+          if (inRoom && isHost) broadcastNet({ type: 'heli_takeoff' });
           SoundEngine.playVictoryFanfare();
           document.getElementById('heliBannerText').textContent = '🛫 전원 탑승 완료! 혹한의 설원을 탈출합니다!';
         } else if (rescueHeli.boardedLocal) {
@@ -4820,17 +5087,25 @@
         rescueHeli.group.position.z -= 6.5 * dt;
         rescueHeli.group.rotation.x = 0.16;
         if (rescueHeli.takeoffTimer >= 3.4) {
+          const endTitleStr = '🎉 헬리콥터 탑승 · 혹한 탈출 성공!';
+          const endStatsStr = `[${diffCfg.label}] ${day}일차에 구조 헬리콥터를 타고 무사히 생환했습니다!`;
+          if (inRoom && isHost) {
+            broadcastNet({ type: 'game_end_sync', victory: true, title: endTitleStr, stats: endStatsStr });
+          }
           document.getElementById('heliBanner').classList.add('hidden');
           document.getElementById('spectatorBanner').classList.add('hidden');
           running = false;
-          document.getElementById('endTitle').textContent = '🎉 헬리콥터 탑승 · 혹한 탈출 성공!';
-          document.getElementById('endStats').textContent = `[${diffCfg.label}] ${day}일차에 구조 헬리콥터를 타고 무사히 생환했습니다! (처치한 야수: ${player.kills}마리)`;
+          document.getElementById('endTitle').textContent = endTitleStr;
+          document.getElementById('endStats').textContent = endStatsStr;
           document.getElementById('endOverlay').classList.remove('hidden');
           setInterval(() => SoundEngine.update(0.15, { isNight: false, maxWarmth: 0, danger: false, heliState: null, victory: true }), 150);
           return;
         }
       }
     }
+
+    // Update Subtle 3D Snowfall / Blizzard Atmosphere
+    updateSnowfall(dt, camera.position.x - camOffset.x, camera.position.z - camOffset.z, isNight);
 
     // Update Procedural Winter Survival BGM, Blizzard Wind, Campfire Crackle & Helicopter Audio
     const heliDist = rescueHeli
@@ -4890,21 +5165,8 @@
           ? beasts.filter(b => !b.passive && Math.hypot(b.x - p.target.x, b.z - p.target.z) <= p.splash)
           : [p.target];
         for (const targetBeast of hitList) {
-          targetBeast.hp -= p.dmg;
-          if (p.isPlayerShot) { targetBeast.fleeTimer = 1.4; SoundEngine.playBeastHit(targetBeast.kind, targetBeast.hp <= 0); }
           if (p.slow > 0) targetBeast.slowTimer = p.slow;
-          if (targetBeast.hp <= 0 && beasts.includes(targetBeast)) {
-            scene.remove(targetBeast.mesh);
-            beasts.splice(beasts.indexOf(targetBeast), 1);
-            spawnGroundDrop('rawMeat', targetBeast.meat, targetBeast.x, targetBeast.z);
-            const gotL = Math.random() < targetBeast.leatherChance ? targetBeast.leatherQty : 0;
-            if (gotL > 0) spawnGroundDrop('leather', gotL, targetBeast.x, targetBeast.z);
-            player.kills++;
-            if (p.isPlayerShot) {
-              const lMsg = gotL > 0 ? ` (가죽 +${gotL} 드랍!)` : '';
-              showToast(`${targetBeast.icon} ${targetBeast.label} 원거리 명중 사냥!${lMsg} [E]로 주우세요!`);
-            }
-          }
+          applyDamageToBeast(targetBeast, p.dmg, null, !!p.isPlayerShot);
         }
         scene.remove(p.mesh); projectiles.splice(i, 1);
       } else {
@@ -4914,7 +5176,20 @@
       }
     }
 
-    // Beasts AI
+    // Beasts AI (Host authoritative in co-op; Guests smoothly interpolate synced animals)
+    if (inRoom && !isHost) {
+      const bBlend = Math.min(1, dt * 14);
+      for (let i = 0; i < beasts.length; i++) {
+        const b = beasts[i];
+        b.x += ((b.tx !== undefined ? b.tx : b.x) - b.x) * bBlend;
+        b.z += ((b.tz !== undefined ? b.tz : b.z) - b.z) * bBlend;
+        let dy = (b.tyaw !== undefined ? b.tyaw : b.mesh.rotation.y) - b.mesh.rotation.y;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        b.mesh.rotation.y += dy * bBlend;
+        b.mesh.position.set(b.x, Math.abs(Math.sin(performance.now() * 0.015 + i)) * 0.14, b.z);
+      }
+    } else
     for (let i = beasts.length - 1; i >= 0; i--) {
       const b = beasts[i];
       if (b.slowTimer > 0) b.slowTimer -= dt;
@@ -4980,6 +5255,10 @@
           b.atkCd = 0.95;
           if (b.mesh.visible) SoundEngine.playBeastAttack(b.kind);
           blockingStruct.hp -= b.dmg;
+          if (inRoom && isHost) {
+            if (blockingStruct.hp <= 0) broadcastNet({ type: 'struct_destroy', uid: blockingStruct.uid });
+            else broadcastNet({ type: 'struct_dmg', uid: blockingStruct.uid, hp: blockingStruct.hp });
+          }
           if (blockingStruct.hp <= 0) {
             scene.remove(blockingStruct.mesh);
             structures.splice(structures.indexOf(blockingStruct), 1);
@@ -5017,10 +5296,15 @@
       // If we are spectating and the last alive teammate also dies, end the match for everyone
       const aliveTeammates = getAlivePeers();
       if (aliveTeammates.length === 0) {
+        const defTitle = '💀 모든 생존자가 혹한 속에 쓰러졌습니다';
+        const defStats = `[${diffCfg.label}] 팀 최종 생존 일수: ${day}일차 / ${TARGET_DAYS}일`;
+        if (inRoom && isHost) {
+          broadcastNet({ type: 'game_end_sync', victory: false, title: defTitle, stats: defStats });
+        }
         document.getElementById('spectatorBanner').classList.add('hidden');
         running = false;
-        document.getElementById('endTitle').textContent = '💀 모든 생존자가 혹한 속에 쓰러졌습니다';
-        document.getElementById('endStats').textContent = `[${diffCfg.label}] 팀 최종 생존 일수: ${day}일차 / ${TARGET_DAYS}일 | 처치한 야수: ${player.kills}마리`;
+        document.getElementById('endTitle').textContent = defTitle;
+        document.getElementById('endStats').textContent = defStats;
         document.getElementById('endOverlay').classList.remove('hidden');
       }
     }
