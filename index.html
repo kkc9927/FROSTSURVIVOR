@@ -2,12 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="mobile-web-app-capable" content="yes" />
 <title>FROST SURVIVOR (혹한에서 살아남기)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body {
-    width: 100%; height: 100%; overflow: hidden;
+    width: 100%; height: 100dvh; overflow: hidden;
     background: #04060d; color: #f8fafc;
     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     touch-action: none;
@@ -482,7 +485,7 @@
     position: fixed; bottom: 84px; left: 20px;
     width: 112px; height: 112px; border-radius: 50%;
     background: rgba(15, 23, 42, 0.52); border: 2px solid rgba(56, 189, 248, 0.45);
-    z-index: 25; pointer-events: auto; touch-action: none;
+    z-index: 28; pointer-events: auto; touch-action: none;
     display: none;
   }
   #joystickKnob {
@@ -494,12 +497,79 @@
     box-shadow: 0 4px 12px rgba(0,0,0,0.6);
     pointer-events: none;
   }
-  @media (pointer: coarse), (max-width: 900px) {
-    #mobileJoystick { display: block; }
-    #minimapWrap { bottom: auto; top: 148px; left: 10px; width: 96px; height: 96px; }
-    .bottom-bar { width: 96vw; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; }
-    .cmd-btn { flex-shrink: 0; padding: 6px 8px; }
+  /* Fullscreen & External Browser Helpers */
+  .fs-btn {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    border: 1px solid #7dd3fc; color: #fff;
+    border-radius: 8px; padding: 4px 9px;
+    font-size: 0.72rem; font-weight: 900; cursor: pointer;
+    pointer-events: auto; white-space: nowrap;
   }
+  .fs-btn:active { transform: scale(0.95); }
+
+  #inAppWarnBar {
+    background: rgba(234, 88, 12, 0.22); border: 1px solid #fb923c;
+    color: #fed7aa; border-radius: 10px; padding: 8px 10px;
+    font-size: 0.73rem; line-height: 1.4; margin-bottom: 10px; text-align: left;
+  }
+
+  /* Compact Mobile Landscape HUD (Prevents overlap seen in mobile screenshots!) */
+  @media (pointer: coarse), (max-width: 960px), (max-height: 540px) {
+    .hud-top {
+      top: 6px; left: 6px; right: 6px;
+      flex-wrap: nowrap; align-items: flex-start; gap: 4px;
+    }
+    .panel {
+      padding: 5px 8px; border-radius: 10px;
+    }
+    .gauge-row { font-size: 0.64rem; gap: 4px; margin-bottom: 2px; }
+    .gauge-label { width: 38px; }
+    .bar-bg { width: 64px; height: 6px; }
+    .equip-slots { margin-top: 3px; padding-top: 3px; gap: 3px; font-size: 0.58rem; }
+    .eq-pill { padding: 1px 4px; }
+
+    .day-box { min-width: 145px; padding: 5px 7px; }
+    .day-title { font-size: 0.74rem; }
+    .day-sub { font-size: 0.60rem; margin-top: 1px; }
+    .next-goal-pill { font-size: 0.60rem; padding: 2px 5px; margin-top: 2px; }
+    .time-bar { height: 4px; margin-top: 3px; }
+
+    /* Compact Inventory Panel on Right so it stays in top-right corner and never drops over bottom bar */
+    .inv-panel {
+      min-width: 162px; max-width: 176px; padding: 5px 6px;
+    }
+    .inv-header { font-size: 0.64rem; margin-bottom: 3px; }
+    .inv-bag-badge { font-size: 0.58rem; padding: 1px 5px; }
+    .inv-grid { gap: 3px; }
+    .inv-slot { height: 34px; border-radius: 6px; }
+    .inv-slot .slot-icon { font-size: 0.92rem; }
+    .inv-slot .slot-name { display: none; }
+    .inv-slot .slot-qty { font-size: 0.56rem; top: 1px; right: 2px; }
+    .slot-drop-mini { font-size: 0.48rem; padding: 0 2px; }
+    .inv-drop-zone { display: none; }
+
+    /* Compact Joystick & Minimap positioned cleanly */
+    #mobileJoystick {
+      display: block;
+      width: 88px; height: 88px;
+      bottom: 58px; left: 14px;
+    }
+    #joystickKnob { width: 36px; height: 36px; }
+    #minimapWrap {
+      top: 96px; left: 6px; bottom: auto;
+      width: 68px; height: 68px; border-radius: 8px;
+    }
+
+    /* Compact Bottom Action Bar */
+    .bottom-bar {
+      bottom: 6px; gap: 4px;
+      width: auto; max-width: 98vw; justify-content: center;
+    }
+    .cmd-btn { padding: 5px 7px; border-radius: 9px; }
+    .cmd-btn strong { font-size: 0.66rem; }
+    .cmd-btn span { font-size: 0.55rem; margin-top: 1px; }
+  }
+
   .slot-drop-mini {
     position: absolute; bottom: 1px; left: 2px;
     background: rgba(239, 68, 68, 0.85); color: #fff;
@@ -569,7 +639,13 @@
 <!-- START LOBBY -->
 <div id="startOverlay" class="overlay">
   <div class="card">
-    <div class="title">❄️ FROST SURVIVOR (혹한에서 살아남기)</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+      <div class="title" style="margin-bottom:0; text-align:left;">❄️ FROST SURVIVOR (혹한에서 살아남기)</div>
+      <button class="fs-btn" id="btnLobbyFullscreen">⛶ 전체화면</button>
+    </div>
+    <div id="inAppWarnBar" class="hidden">
+      📱 <b>카카오톡/인앱 브라우저로 열렸습니다!</b> 상단·하단 바 없이 꽉 찬 전체화면으로 즐기려면 우측 하단 <b>[⋮] → [다른 브라우저로 열기 (Chrome/Safari)]</b> 후 <b>[⛶ 전체화면]</b>을 눌러주세요.
+    </div>
     <div class="subtitle">끝없는 설원의 10일 · 꺼져가는 불씨를 지키고 요새를 세워 혹한의 밤을 버텨내라</div>
     <div class="guide-grid">
       <div class="guide-item">
@@ -638,6 +714,18 @@
   </div>
 </div>
 
+<!-- EXIT GAME CONFIRMATION MODAL -->
+<div id="exitConfirmModal" class="overlay hidden" style="z-index:65;">
+  <div class="room-modal-card" style="max-width:380px; border-color:#ef4444;">
+    <div class="title" style="font-size:1.2rem; margin-bottom:8px;">🚪 게임을 나가시겠습니까?</div>
+    <div class="subtitle" style="margin-bottom:16px;">현재 진행 중인 생존 세션이 종료되고 메인 대기실로 돌아갑니다.</div>
+    <div class="rm-actions">
+      <button class="mp-btn sec" id="btnCancelExit" style="flex:1; padding:11px;">계속 플레이</button>
+      <button class="btn-leave-room" id="btnConfirmExit" style="flex:1; padding:11px; background:#dc2626; color:#fff;">나가기 확인</button>
+    </div>
+  </div>
+</div>
+
 <!-- GAME OVER / VICTORY -->
 <div id="endOverlay" class="overlay hidden">
   <div class="card">
@@ -693,7 +781,11 @@
 
     <!-- Center: Day & Next Step Goal -->
     <div class="panel day-box">
-      <div class="day-title" id="txtDayPhase">DAY 1 / 10 · 낮 [NORMAL]</div>
+      <div style="display:flex; justify-content:center; align-items:center; gap:5px; flex-wrap:wrap;">
+        <div class="day-title" id="txtDayPhase">DAY 1 / 10 · 낮 [NORMAL]</div>
+        <button class="fs-btn" id="btnHudFullscreen" style="padding:2px 6px; font-size:0.62rem;">⛶ 전체</button>
+        <button class="fs-btn" id="btnHudExit" style="padding:2px 6px; font-size:0.62rem; background:linear-gradient(135deg,#dc2626,#991b1b); border-color:#fca5a5;">🚪 나가기</button>
+      </div>
       <div class="day-sub" id="txtPhaseSub">밤까지 01:55 남음</div>
       <div class="next-goal-pill" id="txtNextStep">다음 목표: STEP 1 [목공 작업대] 건설</div>
       <div class="time-bar"><div id="barTime" class="time-fill"></div></div>
@@ -770,6 +862,50 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (() => {
+  // --- FULLSCREEN API, LANDSCAPE LOCK & IN-APP BROWSER DETECTION ---
+  function toggleFullScreen() {
+    const docEl = document.documentElement;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
+      if (req) {
+        req.call(docEl).then(() => {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        }).catch(() => {
+          showToast('모바일 브라우저 메뉴에서 [홈 화면에 추가]를 누르면 100% 전체화면 앱으로 실행됩니다!');
+        });
+      }
+    } else {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document);
+    }
+  }
+
+  document.getElementById('btnLobbyFullscreen')?.addEventListener('click', toggleFullScreen);
+  document.getElementById('btnHudFullscreen')?.addEventListener('click', toggleFullScreen);
+  // --- IN-GAME EXIT TO LOBBY HANDLER ---
+  document.getElementById('btnHudExit')?.addEventListener('click', () => {
+    document.getElementById('exitConfirmModal').classList.remove('hidden');
+  });
+  document.getElementById('btnCancelExit')?.addEventListener('click', () => {
+    document.getElementById('exitConfirmModal').classList.add('hidden');
+  });
+  document.getElementById('btnConfirmExit')?.addEventListener('click', () => {
+    if (inRoom) {
+      broadcastNet({ type: 'peer_left', isHost });
+    }
+    destroyPeerInstance();
+    location.reload();
+  });
+
+
+  // Detect KakaoTalk / Naver / Instagram In-App Browsers
+  const ua = navigator.userAgent || '';
+  if (/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line/i.test(ua)) {
+    document.getElementById('inAppWarnBar')?.classList.remove('hidden');
+  }
+
   // --- 1. THREE.JS 2.5D SCENE ---
   const container = document.getElementById('canvasContainer');
   const scene = new THREE.Scene();
@@ -1876,6 +2012,13 @@
       finalizeDifficultyVote(data.diff, false);
     } else if (data.type === 'state') {
       registerPeer(data.sender, data.nick, data.isHost, srcConn);
+      if (!isHost && data.isHost && typeof data.day === 'number') {
+        day = data.day;
+        isNight = !!data.isNight;
+        if (typeof data.phaseTimer === 'number' && Math.abs(phaseTimer - data.phaseTimer) > 1.2) {
+          phaseTimer = data.phaseTimer;
+        }
+      }
       const p = peers.get(data.sender);
       if (p) {
         p.x = data.x; p.z = data.z; p.yaw = data.yaw;
@@ -2587,6 +2730,55 @@
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
+  // --- MOBILE VIRTUAL JOYSTICK CONTROLLER ---
+  let joyVecX = 0, joyVecZ = 0, joyTouchId = null;
+  const joyEl = document.getElementById('mobileJoystick');
+  const knobEl = document.getElementById('joystickKnob');
+
+  function handleJoyMove(clientX, clientY) {
+    const rect = joyEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.38;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    joyVecX = dx / maxR;
+    joyVecZ = dy / maxR;
+  }
+
+  joyEl.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    handleJoyMove(t.clientX, t.clientY);
+  }, { passive: false });
+
+  joyEl.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === joyTouchId) {
+        handleJoyMove(t.clientX, t.clientY);
+      }
+    }
+  }, { passive: false });
+
+  function resetJoy() {
+    joyTouchId = null;
+    joyVecX = 0;
+    joyVecZ = 0;
+    knobEl.style.transform = 'translate(-50%, -50%)';
+  }
+  joyEl.addEventListener('touchend', resetJoy);
+  joyEl.addEventListener('touchcancel', resetJoy);
+
+
   function showToast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg;
@@ -2992,9 +3184,55 @@
   });
 
   let lastTime = performance.now();
+  let bgHeartbeatTimer = null;
+
+  function stepBackgroundSimulation() {
+    if (!running) return;
+    const now = performance.now();
+    const rawDt = (now - lastTime) / 1000;
+    if (rawDt < 0.08) return; // Foreground rAF is active
+    lastTime = now;
+
+    // Advance simulation in capped sub-steps so timers, gauges, and night raids stay accurate
+    let rem = Math.min(5.0, rawDt);
+    while (rem > 0) {
+      const sub = Math.min(0.25, rem);
+      update(sub);
+      rem -= sub;
+    }
+
+    // Ensure low-bandwidth heartbeat & host clock sync continues while tab is hidden
+    if (inRoom) {
+      broadcastNet({
+        type: 'state', isHost,
+        x: player.x, z: player.z, yaw: player.yaw,
+        hp: player.hp, maxHp: player.maxHp,
+        day: isHost ? day : undefined,
+        isNight: isHost ? isNight : undefined,
+        phaseTimer: isHost ? phaseTimer : undefined
+      });
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!running) return;
+    if (document.hidden) {
+      if (!bgHeartbeatTimer) {
+        bgHeartbeatTimer = setInterval(stepBackgroundSimulation, 350);
+      }
+    } else {
+      if (bgHeartbeatTimer) {
+        clearInterval(bgHeartbeatTimer);
+        bgHeartbeatTimer = null;
+      }
+      stepBackgroundSimulation();
+      lastTime = performance.now();
+    }
+  });
+
   function loop(now) {
     if (!running) return;
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
 
     update(dt);
@@ -3019,7 +3257,7 @@
       return; // Pause survival timers while players vote on difficulty
     }
 
-    // Broadcast player position & state to peers
+    // Broadcast player position & state (plus authoritative host clock) to peers
     if (inRoom) {
       netSyncTimer -= dt;
       if (netSyncTimer <= 0) {
@@ -3027,7 +3265,10 @@
         broadcastNet({
           type: 'state', isHost,
           x: player.x, z: player.z, yaw: player.yaw,
-          hp: player.hp, maxHp: player.maxHp
+          hp: player.hp, maxHp: player.maxHp,
+          day: isHost ? day : undefined,
+          isNight: isHost ? isNight : undefined,
+          phaseTimer: isHost ? phaseTimer : undefined
         });
       }
     }
@@ -3152,53 +3393,6 @@
       dangerBanner.style.display = 'none';
     }
 
-  // --- MOBILE VIRTUAL JOYSTICK CONTROLLER ---
-  let joyVecX = 0, joyVecZ = 0, joyTouchId = null;
-  const joyEl = document.getElementById('mobileJoystick');
-  const knobEl = document.getElementById('joystickKnob');
-
-  function handleJoyMove(clientX, clientY) {
-    const rect = joyEl.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maxR = rect.width * 0.38;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxR) {
-      dx = (dx / dist) * maxR;
-      dy = (dy / dist) * maxR;
-    }
-    knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    joyVecX = dx / maxR;
-    joyVecZ = dy / maxR;
-  }
-
-  joyEl.addEventListener('touchstart', e => {
-    e.preventDefault();
-    const t = e.changedTouches[0];
-    joyTouchId = t.identifier;
-    handleJoyMove(t.clientX, t.clientY);
-  }, { passive: false });
-
-  joyEl.addEventListener('touchmove', e => {
-    e.preventDefault();
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      if (t.identifier === joyTouchId) {
-        handleJoyMove(t.clientX, t.clientY);
-      }
-    }
-  }, { passive: false });
-
-  function resetJoy() {
-    joyTouchId = null;
-    joyVecX = 0;
-    joyVecZ = 0;
-    knobEl.style.transform = 'translate(-50%, -50%)';
-  }
-  joyEl.addEventListener('touchend', resetJoy);
-  joyEl.addEventListener('touchcancel', resetJoy);
 
     // Player Movement
     let mx = joyVecX, mz = joyVecZ;
