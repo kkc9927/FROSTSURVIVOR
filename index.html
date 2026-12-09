@@ -1,0 +1,3175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>겨울나기 서바이벌 2.5D - 공개 대기방 목록 & 3초 카운트다운 v15</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #04060d; color: #f8fafc;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    touch-action: none;
+  }
+  #canvasContainer { position: fixed; inset: 0; }
+  #worldLabels {
+    position: fixed; inset: 0; pointer-events: none; z-index: 12; overflow: hidden;
+  }
+  .drop-tag {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(8, 13, 24, 0.86); border: 1px solid rgba(253, 224, 71, 0.55);
+    color: #fef08a; padding: 1px 6px; border-radius: 99px;
+    font-size: 0.65rem; font-weight: 800; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.65);
+  }
+  .hp-float {
+    position: absolute; transform: translate(-50%, -100%);
+    width: 38px; height: 5px;
+    background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 99px; overflow: hidden;
+  }
+  .hp-float-fill {
+    height: 100%; transition: width 0.08s;
+  }
+
+
+  /* Danger Vignette Flash Overlay */
+  #dangerOverlay {
+    position: fixed; inset: 0;
+    pointer-events: none; z-index: 18;
+    opacity: 0;
+    box-shadow: inset 0 0 95px 38px rgba(239, 68, 68, 0.88);
+    background: radial-gradient(circle, rgba(220,38,38,0) 52%, rgba(220,38,38,0.28) 100%);
+    transition: opacity 0.12s;
+  }
+  #dangerBanner {
+    position: fixed; top: 136px; left: 50%; transform: translateX(-50%);
+    background: rgba(185, 28, 28, 0.94); border: 1.5px solid #fca5a5;
+    color: #fff; padding: 6px 18px; border-radius: 999px;
+    font-size: 0.82rem; font-weight: 900; z-index: 19;
+    pointer-events: none; display: none;
+    animation: blinkWarn 0.85s infinite;
+  }
+  @keyframes blinkWarn {
+    0%, 100% { transform: translateX(-50%) scale(1); }
+    50% { transform: translateX(-50%) scale(1.06); }
+  }
+
+  /* Overlays */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(4, 6, 13, 0.93);
+    backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 50; padding: 16px;
+  }
+  .hidden { display: none !important; }
+  .card {
+    background: linear-gradient(160deg, #10182b, #080d1a);
+    border: 1px solid #2b3f66; border-radius: 18px;
+    padding: 24px; width: 100%; max-width: 630px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.88);
+    text-align: center;
+    max-height: 92vh; overflow-y: auto;
+  }
+  .title {
+    font-size: 1.55rem; font-weight: 900;
+    background: linear-gradient(90deg, #38bdf8, #e0f2fe, #fb923c);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+  }
+  .subtitle { font-size: 0.83rem; color: #94a3b8; margin-bottom: 16px; line-height: 1.5; }
+  .guide-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    text-align: left; margin-bottom: 18px;
+  }
+  .guide-item {
+    background: #0d1526; border: 1px solid #1e2d4a; border-radius: 10px; padding: 10px;
+    font-size: 0.76rem; color: #cbd5e1; line-height: 1.4;
+  }
+  .guide-item strong { display: block; color: #38bdf8; margin-bottom: 3px; font-size: 0.80rem; }
+  /* Multiplayer Lobby & Difficulty Vote UI */
+  .mp-box {
+    background: #0b1221; border: 1px solid #263859; border-radius: 12px;
+    padding: 12px; margin-bottom: 14px; text-align: left;
+  }
+  .mp-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .mp-row:last-child { margin-bottom: 0; }
+  .mp-input {
+    background: #131e33; border: 1px solid #334b73; color: #f8fafc;
+    border-radius: 8px; padding: 8px 10px; font-size: 0.80rem; font-weight: 700;
+    flex: 1; min-width: 120px;
+  }
+  .mp-btn {
+    background: #1d4ed8; border: 1px solid #38bdf8; color: #fff;
+    border-radius: 8px; padding: 8px 12px; font-size: 0.78rem; font-weight: 800;
+    cursor: pointer; white-space: nowrap;
+  }
+  .mp-btn.sec { background: #1e293b; border-color: #475569; color: #cbd5e1; }
+  .mp-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .room-status {
+    font-size: 0.75rem; color: #38bdf8; font-weight: 800;
+    background: #0f172a; border: 1px solid #1e293b; border-radius: 8px;
+    padding: 7px 10px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .room-browser {
+    background: #070b14; border: 1px solid #1e2d4a; border-radius: 10px;
+    padding: 8px; margin-top: 8px; max-height: 135px; overflow-y: auto;
+  }
+  .room-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #11192c; border: 1px solid #283b5e; border-radius: 8px;
+    padding: 6px 10px; margin-bottom: 5px; font-size: 0.76rem;
+  }
+  .room-item:last-child { margin-bottom: 0; }
+  .room-item-info strong { color: #e0f2fe; display: block; font-size: 0.79rem; }
+  .room-item-info span { color: #94a3b8; font-size: 0.67rem; }
+  .countdown-box {
+    margin-top: 8px; padding: 10px; border-radius: 10px;
+    background: rgba(234, 88, 12, 0.22); border: 1.5px solid #fb923c;
+    color: #fed7aa; font-size: 1.15rem; font-weight: 900; text-align: center;
+    animation: pulseLoot 0.7s infinite;
+  }
+
+  .player-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .p-badge {
+    font-size: 0.70rem; font-weight: 800; padding: 3px 8px; border-radius: 99px;
+    background: #17253e; border: 1px solid #38bdf8; color: #e0f2fe;
+  }
+
+  /* In-Game Difficulty Vote Overlay (Appears immediately on game start) */
+  #voteOverlay {
+    position: fixed; inset: 0;
+    background: rgba(4, 6, 13, 0.78);
+    backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 45; padding: 16px;
+  }
+  .vote-card {
+    background: linear-gradient(160deg, #11192c, #090e1c);
+    border: 1.5px solid #38bdf8; border-radius: 16px;
+    padding: 20px; width: 100%; max-width: 560px;
+    box-shadow: 0 20px 55px rgba(0,0,0,0.85); text-align: center;
+  }
+  .vote-grid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 14px 0;
+  }
+  .vote-opt {
+    background: #131e33; border: 1.5px solid #2b3f66; border-radius: 10px;
+    padding: 9px 4px; color: #cbd5e1; cursor: pointer; text-align: center;
+    transition: all 0.15s;
+  }
+  .vote-opt.selected {
+    background: #1e3a8a; border-color: #38bdf8; color: #fff;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+  }
+  .vote-opt strong { display: block; font-size: 0.78rem; margin-bottom: 2px; }
+  .vote-opt span { display: block; font-size: 0.62rem; color: #94a3b8; }
+  .vote-opt .v-count {
+    margin-top: 5px; display: inline-block; padding: 1px 7px; border-radius: 99px;
+    background: #0f172a; color: #fde047; font-size: 0.68rem; font-weight: 900;
+  }
+  .signal-modal {
+    margin-top: 8px; padding-top: 8px; border-top: 1px dashed #2b3f66;
+    font-size: 0.72rem; color: #94a3b8;
+  }
+  .signal-textarea {
+    width: 100%; height: 48px; margin-top: 4px; background: #070b14;
+    border: 1px solid #2b3f66; border-radius: 6px; color: #7dd3fc;
+    font-size: 0.66rem; padding: 5px; resize: none; font-family: monospace;
+  }
+
+  .diff-grid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 14px;
+  }
+  .diff-btn {
+    background: #131e33; border: 1.5px solid #2b3f66; border-radius: 10px;
+    padding: 8px 4px; color: #cbd5e1; cursor: pointer; text-align: center;
+    transition: all 0.15s;
+  }
+  .diff-btn strong { display: block; font-size: 0.80rem; margin-bottom: 2px; }
+  .diff-btn span { display: block; font-size: 0.62rem; color: #94a3b8; }
+  .diff-btn.active {
+    background: #1e3a8a; border-color: #38bdf8; color: #fff;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  }
+  .diff-btn[data-diff="hell"].active {
+    background: #9a3412; border-color: #fb923c;
+    box-shadow: 0 0 14px rgba(249, 115, 22, 0.6);
+  }
+  .diff-btn[data-diff="nightmare"].active {
+    background: #7f1d1d; border-color: #f87171;
+    box-shadow: 0 0 16px rgba(239, 68, 68, 0.75);
+  }
+
+  .btn-start {
+    width: 100%; padding: 14px; border: none; border-radius: 12px;
+    background: linear-gradient(90deg, #0284c7, #ea580c);
+    color: #fff; font-size: 1.05rem; font-weight: 900; cursor: pointer;
+    box-shadow: 0 8px 25px rgba(2, 132, 199, 0.45);
+  }
+  .btn-start:active { transform: scale(0.97); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .hud-top {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+  }
+  .panel {
+    background: rgba(8, 13, 24, 0.92); border: 1px solid #283b5e;
+    border-radius: 14px; padding: 8px 12px; pointer-events: auto;
+    backdrop-filter: blur(6px);
+  }
+  .gauge-row { display: flex; align-items: center; gap: 8px; font-size: 0.74rem; font-weight: 800; margin-bottom: 4px; }
+  .gauge-row:last-child { margin-bottom: 0; }
+  .gauge-label { width: 46px; }
+  .bar-bg { width: 105px; height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.12s; }
+  .fill-hp { background: linear-gradient(90deg, #16a34a, #4ade80); }
+  .fill-temp { background: linear-gradient(90deg, #0284c7, #f97316); }
+  .fill-hunger { background: linear-gradient(90deg, #ca8a04, #facc15); }
+
+  .equip-slots {
+    display: flex; gap: 4px; margin-top: 6px; padding-top: 5px; border-top: 1px solid #1e293b;
+    font-size: 0.67rem; font-weight: 800; flex-wrap: wrap;
+  }
+  .eq-pill {
+    background: #17253e; border: 1px solid #334b73; color: #bae6fd;
+    padding: 2px 6px; border-radius: 6px;
+  }
+
+  .day-box { text-align: center; min-width: 225px; }
+  .day-title { font-size: 0.95rem; font-weight: 900; color: #38bdf8; }
+  .day-sub { font-size: 0.72rem; color: #cbd5e1; margin-top: 2px; }
+  .next-goal-pill {
+    margin-top: 4px; padding: 3px 8px; border-radius: 6px;
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
+    font-size: 0.70rem; font-weight: 800; color: #7dd3fc;
+  }
+  .time-bar { width: 100%; height: 6px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-top: 5px; }
+  .time-fill { height: 100%; background: #fbbf24; width: 0%; }
+
+  /* INVENTORY PANEL (TOP-RIGHT) */
+  .inv-panel {
+    min-width: 265px; max-width: 320px;
+  }
+  .inv-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px; font-size: 0.76rem; font-weight: 900; color: #38bdf8;
+  }
+  .inv-bag-badge {
+    background: #1e293b; border: 1px solid #334b73; color: #fde047;
+    padding: 2px 7px; border-radius: 99px; font-size: 0.67rem;
+  }
+  .inv-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  }
+  .inv-slot {
+    height: 48px; border-radius: 8px;
+    background: #0f172a; border: 1.5px solid #283b5e;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; cursor: grab; transition: border-color 0.12s, transform 0.1s;
+  }
+  .inv-slot:hover { border-color: #38bdf8; }
+  .inv-slot.empty { cursor: default; opacity: 0.55; }
+  .inv-slot.locked {
+    background: #070b14; border: 1px dashed #1e293b; cursor: not-allowed; opacity: 0.45;
+  }
+  .inv-slot .slot-icon { font-size: 1.2rem; line-height: 1; }
+  .inv-slot .slot-name { font-size: 0.58rem; color: #cbd5e1; margin-top: 2px; white-space: nowrap; overflow: hidden; max-width: 54px; text-overflow: ellipsis; }
+  .inv-slot .slot-qty {
+    position: absolute; top: 2px; right: 4px;
+    font-size: 0.64rem; font-weight: 900; color: #fde047;
+    text-shadow: 0 1px 2px #000;
+  }
+  .inv-drop-zone {
+    margin-top: 6px; padding: 5px; border-radius: 8px;
+    border: 1.5px dashed #ef4444; background: rgba(239, 68, 68, 0.08);
+    color: #fca5a5; font-size: 0.67rem; font-weight: 800; text-align: center;
+    transition: background 0.15s, transform 0.15s;
+  }
+  .inv-drop-zone.drag-over {
+    background: rgba(239, 68, 68, 0.35); color: #fff; transform: scale(1.02);
+  }
+
+  /* Bottom Command & Build Bar */
+  .bottom-bar {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; pointer-events: auto; align-items: center;
+  }
+  .cmd-btn {
+    background: rgba(13, 21, 38, 0.94); border: 1.5px solid #334b73;
+    border-radius: 12px; padding: 7px 10px; color: #f8fafc;
+    cursor: pointer; text-align: center; transition: all 0.12s;
+  }
+  .cmd-btn:hover { border-color: #38bdf8; }
+  .cmd-btn:active { transform: scale(0.95); }
+  .cmd-btn strong { display: block; font-size: 0.75rem; color: #38bdf8; }
+  .cmd-btn span { display: block; font-size: 0.63rem; color: #94a3b8; margin-top: 2px; }
+  .cmd-btn.pickup { border-color: #38bdf8; }
+  .cmd-btn.pickup.has-loot {
+    background: linear-gradient(135deg, #0284c7, #0ea5e9);
+    border-color: #fde047; animation: pulseLoot 1s infinite;
+  }
+  .cmd-btn.pickup.has-loot strong, .cmd-btn.pickup.has-loot span { color: #fff; }
+  @keyframes pulseLoot {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+  .cmd-btn.build strong { color: #34d399; }
+  .cmd-btn.craft strong { color: #c084fc; }
+  .cmd-btn.equip strong { color: #f472b6; }
+  .cmd-btn.fire strong { color: #fb923c; }
+  .cmd-btn.food strong { color: #facc15; }
+
+  /* Step-by-Step Visual Tech Tree Modal */
+  #menuDrawer {
+    position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+    width: 860px; max-width: 96vw; max-height: 68vh;
+    background: rgba(9, 14, 26, 0.98); border: 1.5px solid #38bdf8;
+    border-radius: 16px; padding: 14px; z-index: 30; pointer-events: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.9); overflow-y: auto;
+  }
+  .drawer-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid #1e293b; flex-wrap: wrap; gap: 6px;
+  }
+  .drawer-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+  .d-tab {
+    background: #162238; border: 1px solid #2b4066; color: #94a3b8;
+    padding: 5px 10px; border-radius: 8px; font-size: 0.74rem; font-weight: 800; cursor: pointer;
+  }
+  .d-tab.active { background: #0284c7; border-color: #7dd3fc; color: #fff; }
+
+  /* Clear Step Roadmap Diagram */
+  .roadmap-wrap {
+    background: #0c1324; border: 1px solid #1e2d4a; border-radius: 12px;
+    padding: 10px; margin-bottom: 12px;
+  }
+  .roadmap-title {
+    font-size: 0.74rem; font-weight: 900; color: #38bdf8; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .roadmap-steps {
+    display: flex; align-items: stretch; justify-content: space-between; gap: 6px; overflow-x: auto;
+  }
+  .step-box {
+    flex: 1; min-width: 112px; background: #131e33; border: 1.5px solid #283b5e;
+    border-radius: 10px; padding: 7px 6px; text-align: center; position: relative;
+  }
+  .step-box.done { background: rgba(16, 185, 129, 0.14); border-color: #10b981; }
+  .step-box.current {
+    background: rgba(245, 158, 11, 0.16); border-color: #f59e0b;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.28);
+  }
+  .step-num {
+    font-size: 0.62rem; font-weight: 900; padding: 1px 6px; border-radius: 99px;
+    display: inline-block; margin-bottom: 3px; background: #1e293b; color: #94a3b8;
+  }
+  .step-box.done .step-num { background: #059669; color: #fff; }
+  .step-box.current .step-num { background: #d97706; color: #fff; }
+  .step-icon { font-size: 1.4rem; display: block; margin: 2px 0; }
+  .step-name { font-size: 0.75rem; font-weight: 900; color: #f8fafc; display: block; }
+  .step-unlock { font-size: 0.64rem; color: #94a3b8; margin-top: 2px; display: block; }
+  .step-arrow { display: flex; align-items: center; color: #38bdf8; font-weight: 900; font-size: 1rem; }
+
+  .tier-section { margin-bottom: 14px; }
+  .tier-header {
+    font-size: 0.78rem; font-weight: 900; color: #e2e8f0;
+    background: #152138; padding: 5px 10px; border-radius: 8px;
+    border-left: 4px solid #38bdf8; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .tier-header.locked-sec { border-left-color: #64748b; color: #94a3b8; }
+
+  .item-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px;
+  }
+  .recipe-card {
+    background: #131e33; border: 1px solid #283b5e; border-radius: 10px;
+    padding: 9px; text-align: left; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .recipe-card.locked { opacity: 0.46; border-style: dashed; }
+  .card-top { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
+  .card-icon {
+    width: 42px; height: 42px; border-radius: 9px;
+    background: #0b1221; border: 1px solid #2b4066;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.45rem; flex-shrink: 0;
+  }
+  .card-meta h4 { font-size: 0.81rem; color: #f8fafc; margin-bottom: 2px; }
+  .card-meta .req { font-size: 0.66rem; color: #f472b6; font-weight: 800; }
+  .stat-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
+  .s-badge {
+    background: #0f172a; border: 1px solid #1e293b; color: #cbd5e1;
+    font-size: 0.66rem; font-weight: 700; padding: 2px 6px; border-radius: 5px;
+  }
+  .recipe-card button {
+    width: 100%; padding: 6px; border: none; border-radius: 7px;
+    background: #0284c7; color: #fff; font-size: 0.72rem; font-weight: 800; cursor: pointer;
+  }
+  .recipe-card button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+  .recipe-card button.equipped { background: #059669; color: #ecfdf5; }
+
+  /* Placement Mode Banner */
+  #placeBanner {
+    position: fixed; top: 88px; left: 50%; transform: translateX(-50%);
+    background: rgba(16, 185, 129, 0.95); border: 1px solid #a7f3d0;
+    color: #022c22; padding: 8px 18px; border-radius: 999px;
+    font-size: 0.80rem; font-weight: 900; z-index: 35; pointer-events: auto;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #placeBanner button {
+    background: #064e3b; color: #fff; border: none; border-radius: 6px;
+    padding: 3px 8px; font-size: 0.72rem; font-weight: 800; cursor: pointer;
+  }
+
+  #toast {
+    position: fixed; top: 174px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.95); border: 1px solid #38bdf8;
+    color: #e0f2fe; padding: 7px 18px; border-radius: 999px;
+    font-size: 0.79rem; font-weight: 800; z-index: 40;
+    pointer-events: none; opacity: 0; transition: opacity 0.25s;
+    max-width: 92vw; text-align: center;
+  }
+
+  /* Minimap */
+  #minimapWrap {
+    position: fixed; bottom: 12px; left: 12px;
+    width: 128px; height: 128px;
+    background: rgba(4, 6, 13, 0.94); border: 2px solid #2b4066;
+    border-radius: 12px; overflow: hidden; z-index: 20; pointer-events: auto;
+  }
+  #minimapCanvas { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+
+<div id="canvasContainer"></div>
+<div id="worldLabels"></div>
+<div id="dangerOverlay"></div>
+<div id="dangerBanner">⚠️ 위험! 체온 또는 허기가 부족합니다!</div>
+<div id="toast"></div>
+
+<!-- PLACEMENT MODE BAR -->
+<div id="placeBanner" class="hidden">
+  <span id="placeText">건설 위치 클릭 · [R] 회전</span>
+  <button id="btnRotateGhost">회전 [R]</button>
+  <button id="btnCancelPlace">취소 [ESC]</button>
+</div>
+
+<!-- START LOBBY -->
+<div id="startOverlay" class="overlay">
+  <div class="card">
+    <div class="title">겨울나기 서바이벌 2.5D · 인벤토리 & 가방 에디션</div>
+    <div class="subtitle">슬롯형 인벤토리 & 가방 확장 · 바닥 드랍 아이템 줍기 [E] · 드래그로 바닥 버리기</div>
+    <div class="guide-grid">
+      <div class="guide-item">
+        <strong>1. 슬롯 인벤토리 & 가방 확장</strong>
+        처음에는 <b>기본 주머니(4칸)</b>만 사용할 수 있습니다. 작업대와 대장간에서 <b>가죽 배낭(8칸) · 대형 탐험 배낭(12칸)</b>을 만들어 소지 칸을 넓히세요!
+      </div>
+      <div class="guide-item">
+        <strong>2. 바닥 드랍 & 줍기 버튼 [E]</strong>
+        나무를 베거나 사냥하면 아이템이 <b>바닥에 3D로 떨어집니다.</b> 가까이 다가가 <b>[줍기 (E)]</b> 버튼을 눌러 인벤토리에 담으세요.
+      </div>
+      <div class="guide-item">
+        <strong>3. 드래그하여 바닥에 버리기</strong>
+        인벤토리가 꽉 찼을 때는 슬롯의 아이템을 <b>마우스로 드래그</b>해 바닥 버리기 영역(또는 3D 화면 바깥)으로 끌어놓으면 바닥에 떨어집니다.
+      </div>
+      <div class="guide-item">
+        <strong>4. 협곡 성벽 길막 & 5단계 테크</strong>
+        얼음 강과 절벽 협곡을 활용해 성벽으로 길목을 막고, <b>STEP 1~5 로드맵</b>을 따라 10일차에 구조 신호탑을 완공하세요!
+      </div>
+    </div>
+    <div class="mp-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <span style="font-size:0.76rem; font-weight:800; color:#38bdf8;">🌐 멀티플레이어 대기방 목록 (최대 4인 · Metered TURN)</span>
+        <button class="mp-btn sec" id="btnScanRooms" style="padding:4px 9px; font-size:0.70rem;">🔄 대기방 새로고침</button>
+      </div>
+      <div class="mp-row">
+        <input class="mp-input" id="inpNick" placeholder="내 닉네임" maxlength="12" value="생존자" style="max-width:130px;" />
+        <input class="mp-input" id="inpRoomTitle" placeholder="방 제목 (예: 같이 겨울나기 하실분!)" maxlength="20" />
+        <button class="mp-btn" id="btnCreateRoom">👑 방 만들기</button>
+      </div>
+
+      <!-- Open Rooms Browser -->
+      <div class="room-browser" id="roomListBox">
+        <div style="font-size:0.72rem; color:#64748b; text-align:center; padding:10px;">
+          [🔄 대기방 새로고침]을 눌러 열린 방을 찾거나 [👑 방 만들기]로 새 방을 개설하세요.
+        </div>
+      </div>
+
+      <div class="room-status" style="margin-top:8px;">
+        <span id="txtRoomState">솔로 대기 중 (혼자 바로 시작하거나 방에 입장 가능)</span>
+        <span id="txtPlayerCount">인원: 1 / 4명</span>
+      </div>
+      <div class="player-badges" id="lobbyPlayerList">
+        <span class="p-badge">👑 나 (대기 중)</span>
+      </div>
+      <div id="lobbyCountdownBox" class="countdown-box hidden">⏳ 게임 시작까지 3초...</div>
+    </div>
+    <button class="btn-start" id="btnStart">게임 시작 (3초 카운트다운 후 출격)</button>
+  </div>
+</div>
+
+<!-- GAME OVER / VICTORY -->
+<div id="endOverlay" class="overlay hidden">
+  <div class="card">
+    <div class="title" id="endTitle">혹한 속에 쓰러졌습니다</div>
+    <div class="subtitle" id="endStats">생존 일수: 1일차 | 처치한 야수: 0마리</div>
+    <button class="btn-start" onclick="location.reload()">다시 도전하기</button>
+  </div>
+</div>
+
+<!-- IN-GAME DIFFICULTY VOTE OVERLAY -->
+<div id="voteOverlay" class="overlay hidden">
+  <div class="vote-card">
+    <div class="title" style="font-size:1.3rem;">🗳️ 난이도 투표 (EASY ➜ NIGHTMARE)</div>
+    <div class="subtitle" id="voteSub" style="margin-bottom:8px;">플레이어들이 원하는 난이도에 투표하세요! (<span id="voteTimer">15</span>초 후 자동 확정)</div>
+    <div class="vote-grid" id="voteGrid">
+      <div class="vote-opt" data-diff="easy"><strong>EASY</strong><span>여유로운 생존</span><div class="v-count" id="vc-easy">0표</div></div>
+      <div class="vote-opt selected" data-diff="normal"><strong>NORMAL</strong><span>표준 밸런스</span><div class="v-count" id="vc-normal">0표</div></div>
+      <div class="vote-opt" data-diff="hard"><strong>HARD</strong><span>매서운 한파</span><div class="v-count" id="vc-hard">0표</div></div>
+      <div class="vote-opt" data-diff="hell"><strong>HELL</strong><span>지옥의 혹한</span><div class="v-count" id="vc-hell">0표</div></div>
+      <div class="vote-opt" data-diff="nightmare"><strong>NIGHTMARE</strong><span>절망의 악몽</span><div class="v-count" id="vc-nightmare">0표</div></div>
+    </div>
+    <button class="btn-start" id="btnConfirmVote" style="padding:10px; font-size:0.92rem;">👑 방장 권한으로 즉시 투표 확정</button>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <!-- Left: Survival Gauges & Equipment -->
+    <div class="panel">
+      <div class="gauge-row">
+        <span class="gauge-label" style="color:#4ade80;">❤️ 체력</span>
+        <div class="bar-bg"><div id="barHp" class="bar-fill fill-hp" style="width:100%"></div></div>
+        <span id="txtHp">120/120</span>
+      </div>
+      <div class="gauge-row">
+        <span class="gauge-label" style="color:#38bdf8;">🔥 체온</span>
+        <div class="bar-bg"><div id="barTemp" class="bar-fill fill-temp" style="width:100%"></div></div>
+        <span id="txtTemp">36.5°</span>
+      </div>
+      <div class="gauge-row">
+        <span class="gauge-label" style="color:#facc15;">🍖 허기</span>
+        <div class="bar-bg"><div id="barHunger" class="bar-fill fill-hunger" style="width:100%"></div></div>
+        <span id="txtHunger">100</span>
+      </div>
+      <div class="equip-slots">
+        <span class="eq-pill" id="eqWep">🪓 낡은 손도끼</span>
+        <span class="eq-pill" id="eqArm">🧥 얇은 외투</span>
+        <span class="eq-pill" id="eqBag">🎒 기본 주머니 (4칸)</span>
+        <span class="eq-pill" id="eqAcc">💍 장신구 없음</span>
+      </div>
+    </div>
+
+    <!-- Center: Day & Next Step Goal -->
+    <div class="panel day-box">
+      <div class="day-title" id="txtDayPhase">DAY 1 / 10 · 낮 [NORMAL]</div>
+      <div class="day-sub" id="txtPhaseSub">밤까지 01:55 남음</div>
+      <div class="next-goal-pill" id="txtNextStep">다음 목표: STEP 1 [목공 작업대] 건설</div>
+      <div class="time-bar"><div id="barTime" class="time-fill"></div></div>
+    </div>
+
+    <!-- Right: Slot Inventory + Drag to Drop Zone -->
+    <div class="panel inv-panel">
+      <div class="inv-header">
+        <span>🎒 인벤토리 (드래그로 버리기)</span>
+        <span class="inv-bag-badge" id="invSlotCount">0 / 4칸</span>
+      </div>
+      <div class="inv-grid" id="invGrid"></div>
+      <div class="inv-drop-zone" id="invDropZone">🗑️ 여기로 드래그하여 바닥에 버리기</div>
+    </div>
+  </div>
+
+  <!-- MINIMAP -->
+  <div id="minimapWrap">
+    <canvas id="minimapCanvas" width="128" height="128"></canvas>
+  </div>
+
+  <!-- BUILD & CRAFT DRAWER -->
+  <div id="menuDrawer" class="hidden">
+    <div class="drawer-header">
+      <div class="drawer-tabs">
+        <button class="d-tab active" data-tab="build_tech">🏛️ 단계별 핵심 건물 [B]</button>
+        <button class="d-tab" data-tab="build_def">🏰 성벽 · 방어 포탑</button>
+        <button class="d-tab" data-tab="craft_mat">🪚 재료 가공 · 요리 [C]</button>
+        <button class="d-tab" data-tab="craft_eq">🎒 가방 · 무기 · 방한복 [V]</button>
+      </div>
+      <button class="d-tab" id="btnCloseDrawer">닫기</button>
+    </div>
+    <div id="techFlowContainer"></div>
+    <div id="drawerContent"></div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottom-bar">
+    <div class="cmd-btn" id="btnAction">
+      <strong>🪓 채집 / 사냥</strong>
+      <span>[Space]</span>
+    </div>
+    <div class="cmd-btn pickup" id="btnPickup">
+      <strong>🤲 줍기</strong>
+      <span id="lblPickupSub">[E] 주변 없음</span>
+    </div>
+    <div class="cmd-btn food" id="btnEat">
+      <strong>🍲 식사 / 물약</strong>
+      <span>[1] 스튜·고기·약</span>
+    </div>
+    <div class="cmd-btn fire" id="btnStoke">
+      <strong>🔥 장작 & 조리</strong>
+      <span>[2] 모닥불</span>
+    </div>
+    <div class="cmd-btn build" id="btnOpenBuild">
+      <strong>🏛️ 건물 건설</strong>
+      <span>[B] 테크 로드맵</span>
+    </div>
+    <div class="cmd-btn craft" id="btnOpenCraft">
+      <strong>🪚 가공 & 요리</strong>
+      <span>[C] 재료 조합</span>
+    </div>
+    <div class="cmd-btn equip" id="btnOpenEquip">
+      <strong>🎒 가방 & 장비</strong>
+      <span>[V] 칸확장/장비</span>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  // --- 1. THREE.JS 2.5D SCENE ---
+  const container = document.getElementById('canvasContainer');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x04060d);
+  scene.fog = new THREE.FogExp2(0x04060d, 0.015);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.appendChild(renderer.domElement);
+
+  const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 280);
+  const camOffset = new THREE.Vector3(0, 31, 27);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // --- 2. LIGHTING ---
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.68);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+  sunLight.position.set(22, 38, 18);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  const d = 58;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+
+  // --- 3. VARIED TERRAIN (IMPASSABLE WATERWAYS, WOODEN BRIDGES & CLIFFS) ---
+  const MAP_SIZE = 180;
+  const HALF_MAP = 90;
+  const FOG_RES = 90;
+  const CELL_SIZE = MAP_SIZE / FOG_RES;
+  const fogGrid = new Uint8Array(FOG_RES * FOG_RES);
+  const terrainGrid = new Uint8Array(FOG_RES * FOG_RES);
+
+  function worldToCell(wx, wz) {
+    const cx = Math.floor((wx + HALF_MAP) / CELL_SIZE);
+    const cz = Math.floor((wz + HALF_MAP) / CELL_SIZE);
+    return [Math.max(0, Math.min(FOG_RES - 1, cx)), Math.max(0, Math.min(FOG_RES - 1, cz))];
+  }
+  function getFogStateAt(wx, wz) {
+    const [cx, cz] = worldToCell(wx, wz);
+    return fogGrid[cz * FOG_RES + cx];
+  }
+  function getTerrainAt(wx, wz) {
+    const [cx, cz] = worldToCell(wx, wz);
+    return terrainGrid[cz * FOG_RES + cx];
+  }
+
+  for (let cz = 0; cz < FOG_RES; cz++) {
+    const wz = (cz + 0.5) * CELL_SIZE - HALF_MAP;
+    for (let cx = 0; cx < FOG_RES; cx++) {
+      const wx = (cx + 0.5) * CELL_SIZE - HALF_MAP;
+      const idx = cz * FOG_RES + cx;
+      const dist = Math.hypot(wx, wz);
+
+      const river1X = -15 + Math.sin(wz * 0.085) * 7.5;
+      const river2Z = 16 + Math.cos(wx * 0.085) * 6.5;
+      const inRiver = (Math.abs(wx - river1X) < 2.7 && dist > 6) || (Math.abs(wz - river2Z) < 2.5 && wx > 6);
+
+      const onBridge =
+        (Math.abs(wz) < 2.6 && Math.abs(wx - river1X) < 3.8) ||
+        (Math.abs(wz + 32) < 2.6 && Math.abs(wx - river1X) < 3.8) ||
+        (Math.abs(wx - 22) < 2.6 && Math.abs(wz - river2Z) < 3.8) ||
+        (Math.abs(wx - 46) < 2.6 && Math.abs(wz - river2Z) < 3.8);
+
+      if (onBridge) { terrainGrid[idx] = 3; continue; }
+      if (inRiver) { terrainGrid[idx] = 2; continue; }
+
+      const inInnerRing = (dist >= 21.5 && dist <= 25.5);
+      const inNarrowPass =
+        (Math.abs(wx) < 2.9 && wz < 0) ||
+        (Math.abs(wx) < 2.9 && wz > 0) ||
+        (Math.abs(wz) < 2.9 && wx < 0) ||
+        (Math.abs(wz) < 2.9 && wx > 0);
+
+      const inOuterRing = (dist >= 44.0 && dist <= 47.5);
+      const inOuterPass = (Math.abs(wx - wz) < 5.2) || (Math.abs(wx + wz) < 5.2);
+
+      if ((inInnerRing && !inNarrowPass) || (inOuterRing && !inOuterPass)) {
+        terrainGrid[idx] = 1;
+      } else {
+        terrainGrid[idx] = 0;
+      }
+    }
+  }
+
+  const groundGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, FOG_RES, FOG_RES);
+  groundGeo.rotateX(-Math.PI / 2);
+  const posAttr = groundGeo.attributes.position;
+  const colorArr = new Float32Array(posAttr.count * 3);
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(colorArr, 3));
+
+  for (let vz = 0; vz <= FOG_RES; vz++) {
+    const cz = Math.min(FOG_RES - 1, vz);
+    for (let vx = 0; vx <= FOG_RES; vx++) {
+      const cx = Math.min(FOG_RES - 1, vx);
+      const idx = vz * (FOG_RES + 1) + vx;
+      const t = terrainGrid[cz * FOG_RES + cx];
+      const wx = posAttr.getX(idx);
+      const wz = posAttr.getZ(idx);
+
+      if (t === 1) posAttr.setY(idx, 3.4 + Math.sin(wx * 0.6) * 0.35);
+      else if (t === 2) posAttr.setY(idx, -0.85);
+      else if (t === 3) posAttr.setY(idx, 0.22);
+      else posAttr.setY(idx, Math.hypot(wx, wz) > 7 ? Math.sin(wx * 0.18) * Math.cos(wz * 0.18) * 0.16 : 0);
+
+      colorArr[idx * 3] = 0.015; colorArr[idx * 3 + 1] = 0.02; colorArr[idx * 3 + 2] = 0.04;
+    }
+  }
+  groundGeo.computeVertexNormals();
+  const ground = new THREE.Mesh(
+    groundGeo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.06, flatShading: true })
+  );
+  ground.receiveShadow = true;
+  ground.castShadow = true;
+  scene.add(ground);
+
+  // Add 3D Cliff Boulders, Ice Waterway Banks & Bridge Posts so Passable vs Blocked boundaries are 100% unmistakable!
+  const terrainProps = [];
+  const cliffMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92, flatShading: true });
+  const cliffSnowMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
+  const riverBorderMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.35, roughness: 0.25 });
+  const bridgeRailMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
+
+  for (let cz = 0; cz < FOG_RES; cz++) {
+    const wz = (cz + 0.5) * CELL_SIZE - HALF_MAP;
+    for (let cx = 0; cx < FOG_RES; cx++) {
+      const wx = (cx + 0.5) * CELL_SIZE - HALF_MAP;
+      const t = terrainGrid[cz * FOG_RES + cx];
+
+      if (t === 1) {
+        // Check if adjacent to passable snowland (edge of cliff) -> place tall distinct cliff rock wall
+        let isEdge = false;
+        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const ncx = cx + dx, ncz = cz + dz;
+          if (ncx >= 0 && ncx < FOG_RES && ncz >= 0 && ncz < FOG_RES) {
+            if (terrainGrid[ncz * FOG_RES + ncx] !== 1) isEdge = true;
+          }
+        }
+        if (isEdge || (cx + cz) % 2 === 0) {
+          const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.38, 0), cliffMat);
+          boulder.position.set(wx, 1.85, wz);
+          boulder.scale.set(1.15, 1.55, 1.15);
+          boulder.rotation.y = (cx * 1.3 + cz * 0.7);
+          boulder.castShadow = true; boulder.receiveShadow = true;
+          boulder.visible = false;
+          scene.add(boulder);
+          terrainProps.push({ mesh: boulder, x: wx, z: wz });
+        }
+      } else if (t === 2) {
+        // Ice-blue glowing border markers along river banks adjacent to land
+        let nearLand = false;
+        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const ncx = cx + dx, ncz = cz + dz;
+          if (ncx >= 0 && ncx < FOG_RES && ncz >= 0 && ncz < FOG_RES) {
+            if (terrainGrid[ncz * FOG_RES + ncx] === 0) nearLand = true;
+          }
+        }
+        if (nearLand) {
+          const bank = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.96, 0.35, CELL_SIZE * 0.96), riverBorderMat);
+          bank.position.set(wx, -0.22, wz);
+          bank.visible = false;
+          scene.add(bank);
+          terrainProps.push({ mesh: bank, x: wx, z: wz });
+        }
+      } else if (t === 3) {
+        // Wooden Bridge Deck & Side Posts so bridges stand out clearly!
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.98, 0.28, CELL_SIZE * 0.98), bridgeRailMat);
+        deck.position.set(wx, 0.14, wz);
+        deck.receiveShadow = true; deck.visible = false;
+        scene.add(deck);
+        terrainProps.push({ mesh: deck, x: wx, z: wz });
+      }
+    }
+  }
+
+  const rayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const raycaster = new THREE.Raycaster();
+  const mouseNDC = new THREE.Vector2();
+
+  // --- 4. ITEM METADATA & SLOT-BASED INVENTORY SYSTEM ---
+  const ITEM_META = {
+    wood:       { icon: '🪵', name: '원목',     maxStack: 30, color: 0x92400e },
+    stone:      { icon: '🪨', name: '원석',     maxStack: 30, color: 0x64748b },
+    leather:    { icon: '🧶', name: '가죽',     maxStack: 20, color: 0xb45309 },
+    crystal:    { icon: '💎', name: '마력석',   maxStack: 20, color: 0x38bdf8 },
+    plank:      { icon: '🪚', name: '판자',     maxStack: 30, color: 0xd97706 },
+    brick:      { icon: '🧱', name: '벽돌',     maxStack: 30, color: 0x94a3b8 },
+    iron:       { icon: '⚙️', name: '철괴',     maxStack: 25, color: 0xe2e8f0 },
+    core:       { icon: '🔮', name: '정령핵',   maxStack: 15, color: 0xc084fc },
+    rawMeat:    { icon: '🥩', name: '생고기',   maxStack: 15, color: 0xef4444 },
+    cookedMeat: { icon: '🍖', name: '구운고기', maxStack: 15, color: 0xf97316 },
+    stew:       { icon: '🍲', name: '곰스튜',   maxStack: 10, color: 0xfacc15 },
+    potion:     { icon: '🧪', name: '온기비약', maxStack: 10, color: 0xf43f5e }
+  };
+
+  const MAX_INV_SLOTS = 12; // Total grid visual slots (locked slots open as bag upgrades)
+  const inventory = new Array(MAX_INV_SLOTS).fill(null); // Each element: null or { id, qty }
+  const groundItems = []; // Dropped 3D items on ground: { id, qty, x, z, mesh, phase }
+
+  function getTotalItemCount(itemId) {
+    let sum = 0;
+    for (let i = 0; i < player.bagSlots; i++) {
+      if (inventory[i] && inventory[i].id === itemId) sum += inventory[i].qty;
+    }
+    return sum;
+  }
+
+  function hasCost(costObj) {
+    for (const [k, v] of Object.entries(costObj)) {
+      if (getTotalItemCount(k) < v) return false;
+    }
+    return true;
+  }
+
+  function payCost(costObj) {
+    for (const [k, need] of Object.entries(costObj)) {
+      let rem = need;
+      for (let i = player.bagSlots - 1; i >= 0 && rem > 0; i--) {
+        const slot = inventory[i];
+        if (slot && slot.id === k) {
+          const take = Math.min(slot.qty, rem);
+          slot.qty -= take;
+          rem -= take;
+          if (slot.qty <= 0) inventory[i] = null;
+        }
+      }
+    }
+    renderInventoryUI();
+  }
+
+  function tryAddToInventory(itemId, qty) {
+    const meta = ITEM_META[itemId];
+    if (!meta) return 0;
+    let remaining = qty;
+
+    // 1. Stack onto existing slots first
+    for (let i = 0; i < player.bagSlots && remaining > 0; i++) {
+      const s = inventory[i];
+      if (s && s.id === itemId && s.qty < meta.maxStack) {
+        const add = Math.min(meta.maxStack - s.qty, remaining);
+        s.qty += add;
+        remaining -= add;
+      }
+    }
+    // 2. Fill empty unlocked slots
+    for (let i = 0; i < player.bagSlots && remaining > 0; i++) {
+      if (!inventory[i]) {
+        const add = Math.min(meta.maxStack, remaining);
+        inventory[i] = { id: itemId, qty: add };
+        remaining -= add;
+      }
+    }
+    renderInventoryUI();
+    return qty - remaining; // Returns actually added amount
+  }
+
+  function spawnGroundDrop(itemId, qty, x, z) {
+    if (qty <= 0) return;
+    const meta = ITEM_META[itemId];
+    const g = new THREE.Group();
+    const ox = x + (Math.random() - 0.5) * 1.4;
+    const oz = z + (Math.random() - 0.5) * 1.4;
+    g.position.set(ox, 0.35, oz);
+
+    const mesh = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.32, 0),
+      new THREE.MeshStandardMaterial({
+        color: meta.color,
+        emissive: meta.color,
+        emissiveIntensity: 0.35,
+        roughness: 0.3
+      })
+    );
+    mesh.castShadow = true;
+    g.add(mesh);
+
+    // Glowing ring under dropped item so player can easily spot it
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.35, 0.48, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -0.30;
+    g.add(ring);
+
+    scene.add(g);
+    groundItems.push({ id: itemId, qty, x: ox, z: oz, mesh: g, phase: Math.random() * Math.PI * 2 });
+  }
+
+  function giveOrDropItem(itemId, qty, dropX, dropZ) {
+    const added = tryAddToInventory(itemId, qty);
+    const leftover = qty - added;
+    if (leftover > 0) {
+      spawnGroundDrop(itemId, leftover, dropX, dropZ);
+      showToast(`🎒 가방이 가득 차서 [${ITEM_META[itemId].name} x${leftover}] 바닥에 떨어졌습니다!`);
+    }
+  }
+
+  function pickupNearestGroundItem() {
+    let best = null, bestD = 3.2;
+    for (const gi of groundItems) {
+      const d = Math.hypot(gi.x - player.x, gi.z - player.z);
+      if (d < bestD) { bestD = d; best = gi; }
+    }
+    if (!best) {
+      showToast('주변에 주울 수 있는 아이템이 없습니다.');
+      return;
+    }
+    const added = tryAddToInventory(best.id, best.qty);
+    if (added <= 0) {
+      showToast(`🎒 인벤토리(${player.bagSlots}칸)가 꽉 찼습니다! 아이템을 드래그해 버리거나 가방을 만드세요.`);
+      return;
+    }
+    best.qty -= added;
+    showToast(`🤲 [${ITEM_META[best.id].name} x${added}] 인벤토리에 획득!`);
+    if (best.qty <= 0) {
+      scene.remove(best.mesh);
+      groundItems.splice(groundItems.indexOf(best), 1);
+    }
+    if (!document.getElementById('menuDrawer').classList.contains('hidden')) renderDrawer();
+  }
+
+  function dropInventorySlot(slotIdx) {
+    if (slotIdx < 0 || slotIdx >= player.bagSlots) return;
+    const item = inventory[slotIdx];
+    if (!item) return;
+    spawnGroundDrop(item.id, item.qty, player.x, player.z);
+    showToast(`🗑️ [${ITEM_META[item.id].name} x${item.qty}] 바닥에 버렸습니다.`);
+    inventory[slotIdx] = null;
+    renderInventoryUI();
+    if (!document.getElementById('menuDrawer').classList.contains('hidden')) renderDrawer();
+  }
+
+  // --- 5. INVENTORY DRAG-TO-DROP UI ---
+  let draggedSlotIndex = null;
+
+  function renderInventoryUI() {
+    const grid = document.getElementById('invGrid');
+    if (!grid) return;
+
+    let used = 0;
+    for (let i = 0; i < player.bagSlots; i++) {
+      if (inventory[i]) used++;
+    }
+    document.getElementById('invSlotCount').textContent = `${used} / ${player.bagSlots}칸`;
+
+    let html = '';
+    for (let i = 0; i < MAX_INV_SLOTS; i++) {
+      if (i >= player.bagSlots) {
+        html += `<div class="inv-slot locked" title="가방을 제작하면 슬롯이 열립니다"><span class="slot-icon">🔒</span></div>`;
+      } else {
+        const s = inventory[i];
+        if (!s) {
+          html += `<div class="inv-slot empty" data-slot="${i}"></div>`;
+        } else {
+          const meta = ITEM_META[s.id];
+          html += `<div class="inv-slot" draggable="true" data-slot="${i}" title="${meta.name} (${s.qty}개) - 드래그하여 버리기">
+            <span class="slot-qty">${s.qty}</span>
+            <span class="slot-icon">${meta.icon}</span>
+            <span class="slot-name">${meta.name}</span>
+          </div>`;
+        }
+      }
+    }
+    grid.innerHTML = html;
+
+    // Bind drag events on populated slots
+    grid.querySelectorAll('.inv-slot[draggable="true"]').forEach(el => {
+      el.addEventListener('dragstart', e => {
+        draggedSlotIndex = parseInt(el.dataset.slot, 10);
+        e.dataTransfer.setData('text/plain', String(draggedSlotIndex));
+      });
+      el.addEventListener('dragend', () => {
+        draggedSlotIndex = null;
+        document.getElementById('invDropZone').classList.remove('drag-over');
+      });
+    });
+  }
+
+  const dropZone = document.getElementById('invDropZone');
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+  dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('drag-over');
+  });
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    if (draggedSlotIndex !== null) {
+      dropInventorySlot(draggedSlotIndex);
+      draggedSlotIndex = null;
+    }
+  });
+  // Also allow dragging onto the 3D canvas directly to drop onto ground!
+  renderer.domElement.addEventListener('dragover', e => { e.preventDefault(); });
+  renderer.domElement.addEventListener('drop', e => {
+    e.preventDefault();
+    if (draggedSlotIndex !== null) {
+      dropInventorySlot(draggedSlotIndex);
+      draggedSlotIndex = null;
+    }
+  });
+
+  // --- 6. TECH TREE, BUILDINGS & RECIPES (INCLUDING BAGS!) ---
+  const BUILDINGS = [
+    {
+      id: 'workbench', icon: '🪚', cat: 'tech', tier: 1, name: 'STEP 1. 목공 작업대', req: null,
+      cost: { wood: 12, stone: 4 }, sight: 7,
+      badges: ['필수 1단계 건물', '가죽배낭·판자·벽돌 해금']
+    },
+    {
+      id: 'cooking_pot', icon: '🍲', cat: 'tech', tier: 1, name: '야전 취사 화덕', req: 'workbench',
+      cost: { plank: 4, stone: 6 }, sight: 6,
+      badges: ['영양 스튜·온기 비약 조리']
+    },
+    {
+      id: 'sub_campfire', icon: '🏕️', cat: 'tech', tier: 1, name: '전초 모닥불', req: null,
+      cost: { wood: 14, stone: 6 }, sight: 10,
+      badges: ['시야 +10m', '외곽 체온 회복']
+    },
+    {
+      id: 'smeltery', icon: '🏭', cat: 'tech', tier: 2, name: 'STEP 2. 석재 제련소', req: 'workbench',
+      cost: { plank: 6, brick: 8 }, sight: 8,
+      badges: ['필수 2단계 건물', '철괴·정령핵 제련 해금']
+    },
+    {
+      id: 'lumber_mill', icon: '🪵', cat: 'tech', tier: 2, name: '자동 제재소', req: 'workbench',
+      cost: { plank: 10, brick: 4 }, sight: 7,
+      badges: ['12초마다 원목+3 · 판자+1']
+    },
+    {
+      id: 'forge', icon: '⚒️', cat: 'tech', tier: 3, name: 'STEP 3. 강철 대장간', req: 'smeltery',
+      cost: { plank: 8, brick: 10, iron: 4 }, sight: 8,
+      badges: ['필수 3단계 건물', '대형배낭·미늘창·발리스타 해금']
+    },
+    {
+      id: 'greenhouse', icon: '🌿', cat: 'tech', tier: 3, name: '설원 온실 농장', req: 'cooking_pot',
+      cost: { plank: 10, brick: 8, iron: 3 }, sight: 7,
+      badges: ['14초마다 식량+2 자동수확']
+    },
+    {
+      id: 'arcane_lab', icon: '🔮', cat: 'tech', tier: 4, name: 'STEP 4. 고대 마력 공방', req: 'forge',
+      cost: { brick: 12, iron: 8, crystal: 4 }, sight: 10,
+      badges: ['필수 4단계 건물', '번개탑·룬대검 해금']
+    },
+    {
+      id: 'rescue_beacon', icon: '📡', cat: 'tech', tier: 5, name: 'STEP 5. 구조 신호탄 탑', req: 'arcane_lab',
+      cost: { plank: 24, brick: 24, iron: 14, core: 4 }, sight: 18,
+      badges: ['10일차 완공 시 게임 승리!']
+    },
+
+    // Defensive Walls & Towers
+    {
+      id: 'wood_wall', icon: '🪵', cat: 'def', tier: 1, name: '통나무 방어벽 (길막)', req: null,
+      cost: { wood: 8 }, sight: 5,
+      badges: ['HP 280', '협곡 길목 차단']
+    },
+    {
+      id: 'stone_wall', icon: '🧱', cat: 'def', tier: 2, name: '화강암 석조 성벽', req: 'smeltery',
+      cost: { plank: 4, brick: 8 }, sight: 6,
+      badges: ['HP 750', '강력한 길막 방어']
+    },
+    {
+      id: 'steel_wall', icon: '🛡️', cat: 'def', tier: 3, name: '강철 요새 성벽', req: 'forge',
+      cost: { brick: 8, iron: 4 }, sight: 6,
+      badges: ['HP 1500', '설원 곰 저지']
+    },
+    {
+      id: 'watchtower', icon: '🏹', cat: 'def', tier: 2, name: '화살 감시탑', req: 'workbench',
+      cost: { plank: 8, brick: 6 }, sight: 12,
+      badges: ['시야 +12m', '사거리 14m 연사']
+    },
+    {
+      id: 'flame_tower', icon: '🔥', cat: 'def', tier: 3, name: '화염 방사 화덕탑', req: 'forge',
+      cost: { brick: 10, iron: 5 }, sight: 11,
+      badges: ['광역 화염 폭발', '무리 제압']
+    },
+    {
+      id: 'ballista_tower', icon: '🎯', cat: 'def', tier: 3, name: '중장갑 발리스타 탑', req: 'forge',
+      cost: { plank: 10, brick: 10, iron: 6 }, sight: 14,
+      badges: ['사거리 19m', '단일 고화력 관통']
+    },
+    {
+      id: 'tesla_tower', icon: '⚡', cat: 'def', tier: 4, name: '고대 번개 마법탑', req: 'arcane_lab',
+      cost: { brick: 12, iron: 8, core: 2 }, sight: 15,
+      badges: ['광역 연쇄 번개', '이속 50% 둔화']
+    }
+  ];
+
+  const RECIPES = [
+    // Materials & Food (cat: 'mat')
+    { id: 'c_plank', icon: '🪚', cat: 'mat', tier: 1, name: '목재 판자 x3', req: 'workbench', cost: { wood: 6 }, badges: ['건축 핵심 재료'] },
+    { id: 'c_brick', icon: '🧱', cat: 'mat', tier: 1, name: '석재 벽돌 x3', req: 'workbench', cost: { stone: 6 }, badges: ['석조·포탑 재료'] },
+    { id: 'c_leather', icon: '🧶', cat: 'mat', tier: 1, name: '무두질 가죽 x2', req: 'workbench', cost: { rawMeat: 2, wood: 4 }, badges: ['가방·방한복 재료'] },
+    { id: 'c_stew', icon: '🍲', cat: 'mat', tier: 1, name: '영양 곰고기 스튜 x2', req: 'cooking_pot', cost: { rawMeat: 2, wood: 3 }, badges: ['허기 +75', '체력 +50'] },
+    { id: 'c_potion', icon: '🧪', cat: 'mat', tier: 1, name: '화염 온기 비약 x2', req: 'cooking_pot', cost: { crystal: 1, rawMeat: 1 }, badges: ['체온 +65', '체력 +35'] },
+    { id: 'c_iron', icon: '⚙️', cat: 'mat', tier: 2, name: '제련된 철괴 x2', req: 'smeltery', cost: { stone: 8, wood: 6 }, badges: ['3티어 강철 재료'] },
+    { id: 'c_core', icon: '🔮', cat: 'mat', tier: 2, name: '고대 정령핵 x1', req: 'smeltery', cost: { crystal: 3, iron: 2 }, badges: ['4티어 마법 재료'] },
+
+    // Bags & Equipment (cat: 'eq')
+    {
+      id: 'b_leather_bag', icon: '🎒', cat: 'eq', tier: 1, slot: 'bag', name: '가죽 탐험 배낭 (8칸)', req: 'workbench',
+      cost: { leather: 3, plank: 3 }, stats: { slots: 8 },
+      badges: ['인벤토리 4칸 ➜ 8칸 확장!']
+    },
+    {
+      id: 'b_expedition_bag', icon: '🧳', cat: 'eq', tier: 3, slot: 'bag', name: '대형 설원 배낭 (12칸)', req: 'forge',
+      cost: { leather: 6, iron: 4, plank: 4 }, stats: { slots: 12 },
+      badges: ['인벤토리 최대 12칸 확장!']
+    },
+    {
+      id: 'w_iron_axe', icon: '🪓', cat: 'eq', tier: 1, slot: 'weapon', name: '강철 전투 도끼', req: 'workbench',
+      cost: { plank: 5, brick: 4, leather: 2 }, stats: { atk: 54, gather: 2 },
+      badges: ['공격력 54', '채집량 2배']
+    },
+    {
+      id: 'a_leather_coat', icon: '🧥', cat: 'eq', tier: 1, slot: 'armor', name: '두꺼운 가죽 방한복', req: 'workbench',
+      cost: { leather: 4, plank: 3 }, stats: { maxHp: 165, coldResist: 0.72 },
+      badges: ['최대체력 165', '추위저항 +28%']
+    },
+    {
+      id: 'r_hunter_ring', icon: '👢', cat: 'eq', tier: 1, slot: 'relic', name: '사냥꾼의 신속 부츠', req: 'workbench',
+      cost: { leather: 3, brick: 3 }, stats: { spdMult: 1.22, warmBonus: 0 },
+      badges: ['이동속도 +22%']
+    },
+    {
+      id: 'w_spear', icon: '🔱', cat: 'eq', tier: 3, slot: 'weapon', name: '용사냥꾼 미늘창', req: 'forge',
+      cost: { plank: 6, iron: 5, leather: 3 }, stats: { atk: 88, gather: 2, range: 3.6 },
+      badges: ['공격력 88', '긴 사거리 3.6m']
+    },
+    {
+      id: 'a_bear_armor', icon: '🐻', cat: 'eq', tier: 3, slot: 'armor', name: '설원 곰 모피 중갑', req: 'forge',
+      cost: { leather: 6, iron: 5 }, stats: { maxHp: 240, coldResist: 0.50 },
+      badges: ['최대체력 240', '추위저항 +50%']
+    },
+    {
+      id: 'w_frost_blade', icon: '🗡️', cat: 'eq', tier: 4, slot: 'weapon', name: '서리불꽃 룬대검', req: 'arcane_lab',
+      cost: { iron: 8, core: 2, crystal: 3 }, stats: { atk: 145, gather: 3, range: 3.8 },
+      badges: ['공격력 145', '채집량 3배']
+    },
+    {
+      id: 'a_rune_plate', icon: '✨', cat: 'eq', tier: 4, slot: 'armor', name: '태양룬 수호 갑주', req: 'arcane_lab',
+      cost: { iron: 8, core: 2, leather: 4 }, stats: { maxHp: 350, coldResist: 0.25 },
+      badges: ['최대체력 350', '추위저항 +75%']
+    },
+    {
+      id: 'r_flame_amulet', icon: '🧿', cat: 'eq', tier: 4, slot: 'relic', name: '영원한 불씨 부적', req: 'arcane_lab',
+      cost: { crystal: 3, core: 1, iron: 3 }, stats: { spdMult: 1.15, warmBonus: 2.2 },
+      badges: ['이동속도 +15%', '매초 체온 자동회복']
+    }
+  ];
+
+  // --- 7. 3D MESH BUILDERS ---
+  function buildStructureMesh(typeId, isGhost = false) {
+    const g = new THREE.Group();
+    const wrapMat = (hex, rough = 0.85, metal = 0.1) => {
+      if (isGhost) {
+        return new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.52 });
+      }
+      return new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
+    };
+
+    if (typeId === 'workbench') {
+      const table = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 1.4), wrapMat(0x92400e));
+      table.position.y = 0.95; table.castShadow = !isGhost; g.add(table);
+      for (const lx of [-0.9, 0.9]) for (const lz of [-0.5, 0.5]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 0.2), wrapMat(0x451a03));
+        leg.position.set(lx, 0.47, lz); g.add(leg);
+      }
+    } else if (typeId === 'cooking_pot') {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 0.8, 10), wrapMat(0x1e293b, 0.4, 0.7));
+      pot.position.y = 0.65; pot.castShadow = !isGhost; g.add(pot);
+      const soup = new THREE.Mesh(new THREE.CircleGeometry(0.68, 10), wrapMat(0xf97316));
+      soup.rotation.x = -Math.PI / 2; soup.position.y = 1.02; g.add(soup);
+    } else if (typeId === 'smeltery' || typeId === 'forge') {
+      const isForge = typeId === 'forge';
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.4, 2.0), wrapMat(isForge ? 0x1e293b : 0x475569));
+      base.position.y = 0.7; base.castShadow = !isGhost; g.add(base);
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 2.3, 6), wrapMat(0x0f172a));
+      chimney.position.set(-0.5, 2.1, -0.3); chimney.castShadow = !isGhost; g.add(chimney);
+      if (isForge) {
+        const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 0.45), wrapMat(0x94a3b8, 0.3, 0.85));
+        anvil.position.set(0.6, 1.6, 0.3); g.add(anvil);
+      }
+    } else if (typeId === 'lumber_mill' || typeId === 'greenhouse') {
+      const isGreen = typeId === 'greenhouse';
+      const house = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 2.2), wrapMat(isGreen ? 0x15803d : 0x78350f));
+      house.position.y = 0.8; house.castShadow = !isGhost; g.add(house);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.1, 4), wrapMat(isGreen ? 0x7dd3fc : 0x451a03));
+      roof.position.y = 2.15; roof.rotation.y = Math.PI / 4; g.add(roof);
+    } else if (typeId === 'arcane_lab') {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 2.2, 8), wrapMat(0x312e81));
+      base.position.y = 1.1; base.castShadow = !isGhost; g.add(base);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), wrapMat(0x38bdf8));
+      crystal.position.y = 3.1; g.add(crystal);
+    } else if (typeId === 'wood_wall' || typeId === 'stone_wall' || typeId === 'steel_wall') {
+      const col = typeId === 'steel_wall' ? 0x1e293b : (typeId === 'stone_wall' ? 0x64748b : 0x78350f);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.3, 0.85), wrapMat(col, 0.6, typeId === 'steel_wall' ? 0.7 : 0.1));
+      wall.position.y = 1.15; wall.castShadow = !isGhost; g.add(wall);
+    } else if (['watchtower', 'flame_tower', 'ballista_tower', 'tesla_tower'].includes(typeId)) {
+      const roofCol = { watchtower: 0x1d4ed8, flame_tower: 0xea580c, ballista_tower: 0x7e22ce, tesla_tower: 0x38bdf8 }[typeId];
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.08, 2.9, 6), wrapMat(0x334155));
+      base.position.y = 1.45; base.castShadow = !isGhost; g.add(base);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.18, 1.25, 6), wrapMat(roofCol));
+      roof.position.y = 3.45; roof.castShadow = !isGhost; g.add(roof);
+    } else if (typeId === 'sub_campfire') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.18, 6, 10), wrapMat(0x475569));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.18; g.add(ring);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 7), wrapMat(0xf97316));
+      flame.position.y = 0.7; g.add(flame);
+    } else if (typeId === 'rescue_beacon') {
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.3, 5.2, 8), wrapMat(0x0284c7, 0.4, 0.6));
+      pylon.position.y = 2.6; pylon.castShadow = !isGhost; g.add(pylon);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 12), wrapMat(0xfde047));
+      orb.position.y = 5.6; g.add(orb);
+    }
+
+    if (isGhost) {
+      const arrow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 0.8, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      arrow.rotation.x = Math.PI / 2;
+      arrow.position.set(0, 0.4, 1.65);
+      g.add(arrow);
+    }
+    return g;
+  }
+
+  function createMainCampfire(x, z) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 / 8) * i;
+      const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35, 0), stoneMat);
+      st.position.set(Math.cos(a) * 1.15, 0.16, Math.sin(a) * 1.15);
+      st.castShadow = true; group.add(st);
+    }
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.65, 7), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+    flame.position.y = 0.92; group.add(flame);
+    const light = new THREE.PointLight(0xff7b29, 2.3, 18);
+    light.position.set(0, 2.3, 0); light.castShadow = true; group.add(light);
+    scene.add(group);
+    return { group, flame, light, x, z, fuel: 100, maxFuel: 100, isMain: true, sight: 11 };
+  }
+
+  function createPineTree(x, z) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 1.5, 6), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+    trunk.position.y = 0.75; trunk.castShadow = true; group.add(trunk);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8 });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+    for (let i = 0; i < 3; i++) {
+      const r = 1.5 - i * 0.33, h = 1.75 - i * 0.2, y = 1.75 + i * 0.98;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), leafMat);
+      cone.position.y = y; cone.castShadow = true; group.add(cone);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.72, h * 0.45, 7), snowMat);
+      cap.position.y = y + h * 0.28; group.add(cap);
+    }
+    group.visible = false;
+    scene.add(group);
+    return { mesh: group, x, z, type: 'tree', hp: 4 };
+  }
+
+  function createRock(x, z) {
+    const mesh = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(1.05, 0),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 })
+    );
+    mesh.position.set(x, 0.6, z);
+    mesh.scale.set(1.25, 0.88, 1.05);
+    mesh.rotation.y = Math.random() * Math.PI;
+    mesh.castShadow = true; mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, x, z, type: 'rock', hp: 5 };
+  }
+
+  function createCrystalNode(x, z) {
+    const mesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.85, 0),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5, roughness: 0.2 })
+    );
+    mesh.position.set(x, 0.7, z);
+    mesh.scale.set(0.85, 1.35, 0.85);
+    mesh.castShadow = true; mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, x, z, type: 'crystal', hp: 4 };
+  }
+
+  function createBerryBush(x, z) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 1), new THREE.MeshStandardMaterial({ color: 0x166534 }));
+    bush.position.y = 0.45; bush.castShadow = true; group.add(bush);
+    const berryMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    for (let i = 0; i < 5; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), berryMat);
+      const a = (Math.PI * 2 / 5) * i;
+      b.position.set(Math.cos(a) * 0.5, 0.56, Math.sin(a) * 0.5);
+      group.add(b);
+    }
+    group.visible = false;
+    scene.add(group);
+    return { mesh: group, x, z, type: 'berry', hp: 1 };
+  }
+
+  // Player Model
+  const playerGroup = new THREE.Group();
+  const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 1.15, 8), new THREE.MeshStandardMaterial({ color: 0x1d4ed8 }));
+  bodyMesh.position.y = 0.65; bodyMesh.castShadow = true; playerGroup.add(bodyMesh);
+  const cloakMesh = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.14, 6, 10), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+  cloakMesh.rotation.x = Math.PI / 2; cloakMesh.position.y = 1.15; playerGroup.add(cloakMesh);
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfed7aa }));
+  headMesh.position.y = 1.42; headMesh.castShadow = true; playerGroup.add(headMesh);
+  const hoodMesh = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x1e3a8a }));
+  hoodMesh.position.y = 1.65; playerGroup.add(hoodMesh);
+  const weaponPivot = new THREE.Group();
+  weaponPivot.position.set(0.45, 0.95, 0.1);
+  const axeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+  axeHandle.rotation.x = Math.PI / 2; axeHandle.position.z = 0.35;
+  const axeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.34), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75 }));
+  axeBlade.position.set(0, 0.1, 0.75);
+  weaponPivot.add(axeHandle, axeBlade);
+  playerGroup.add(weaponPivot);
+  scene.add(playerGroup);
+
+  // --- 8. GAME STATE ---
+  const TARGET_DAYS = 10;
+  const DAY_LEN = 115;
+  const NIGHT_LEN = 75;
+
+  const DIFFICULTIES = {
+    easy: {
+      label: 'EASY', startWood: 24, startStone: 14, startMeat: 4,
+      coldMult: 0.68, hungerMult: 0.72, fuelMult: 0.72,
+      enemyHpMult: 0.72, enemyDmgMult: 0.68, enemySpdMult: 0.88, nightCountBonus: -1
+    },
+    normal: {
+      label: 'NORMAL', startWood: 16, startStone: 8, startMeat: 2,
+      coldMult: 1.0, hungerMult: 1.0, fuelMult: 1.0,
+      enemyHpMult: 1.0, enemyDmgMult: 1.0, enemySpdMult: 1.0, nightCountBonus: 0
+    },
+    hard: {
+      label: 'HARD', startWood: 14, startStone: 6, startMeat: 2,
+      coldMult: 1.28, hungerMult: 1.22, fuelMult: 1.22,
+      enemyHpMult: 1.35, enemyDmgMult: 1.30, enemySpdMult: 1.08, nightCountBonus: 2
+    },
+    hell: {
+      label: 'HELL', startWood: 12, startStone: 5, startMeat: 1,
+      coldMult: 1.55, hungerMult: 1.42, fuelMult: 1.42,
+      enemyHpMult: 1.75, enemyDmgMult: 1.65, enemySpdMult: 1.15, nightCountBonus: 4
+    },
+    nightmare: {
+      label: 'NIGHTMARE', startWood: 10, startStone: 4, startMeat: 1,
+      coldMult: 1.88, hungerMult: 1.68, fuelMult: 1.65,
+      enemyHpMult: 2.35, enemyDmgMult: 2.10, enemySpdMult: 1.24, nightCountBonus: 7
+    }
+  };
+  let selectedDiffKey = 'normal';
+  let diffCfg = DIFFICULTIES.normal;
+
+  // --- PEERJS + METERED TURN MULTIPLAYER (MAX 4 PLAYERS, CROSS-CARRIER READY) ---
+  const MAX_PLAYERS = 4;
+  const METERED_ICE_CONFIG = {
+    iceServers: [
+      { urls: "stun:stun.relay.metered.ca:80" },
+      {
+        urls: "turn:standard.relay.metered.ca:80",
+        username: "81ecb79b05c1adee43ce35a7",
+        credential: "WJ2JuDKOIOaclEFX"
+      },
+      {
+        urls: "turn:standard.relay.metered.ca:80?transport=tcp",
+        username: "81ecb79b05c1adee43ce35a7",
+        credential: "WJ2JuDKOIOaclEFX"
+      },
+      {
+        urls: "turn:standard.relay.metered.ca:443",
+        username: "81ecb79b05c1adee43ce35a7",
+        credential: "WJ2JuDKOIOaclEFX"
+      },
+      {
+        urls: "turns:standard.relay.metered.ca:443?transport=tcp",
+        username: "81ecb79b05c1adee43ce35a7",
+        credential: "WJ2JuDKOIOaclEFX"
+      }
+    ]
+  };
+
+  const myId = 'P_' + Math.random().toString(36).slice(2, 8);
+  let myNick = '생존자';
+  let roomTitle = '혹한의 설원 생존방';
+  let roomCode = '';
+  let isHost = true;
+  let inRoom = false;
+  let gameStartedFlag = false;
+  let startCountdownTimer = null;
+
+  // 12 Public Lobby Channels so players can discover active rooms without sharing secret codes!
+  const LOBBY_SLOTS = Array.from({ length: 12 }, (_, i) => `winter-surv-open-room-${i + 1}`);
+
+  // Connected peers map: peerId -> { id, nick, isHost, conn, mesh, x, z, yaw, hp, maxHp, vote, color }
+  const peers = new Map();
+  const PLAYER_COLORS = [0x1d4ed8, 0x059669, 0xd97706, 0x9333ea];
+  let peerInstance = null;
+
+  // Difficulty Vote State
+  let voteActive = false;
+  let voteTimeLeft = 15.0;
+  let myVote = 'normal';
+
+  function createRemotePlayerMesh(colorHex) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 1.15, 8), new THREE.MeshStandardMaterial({ color: colorHex }));
+    body.position.y = 0.65; body.castShadow = true; g.add(body);
+    const cloak = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.14, 6, 10), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+    cloak.rotation.x = Math.PI / 2; cloak.position.y = 1.15; g.add(cloak);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfed7aa }));
+    head.position.y = 1.42; head.castShadow = true; g.add(head);
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.45, 8), new THREE.MeshStandardMaterial({ color: colorHex }));
+    hood.position.y = 1.65; g.add(hood);
+    scene.add(g);
+    return g;
+  }
+
+  function broadcastNet(msg) {
+    const payload = { ...msg, sender: myId, nick: myNick, room: roomCode };
+    for (const p of peers.values()) {
+      if (p.conn && p.conn.open) {
+        try { p.conn.send(payload); } catch (e) {}
+      }
+    }
+  }
+
+  function updateLobbyRosterUI() {
+    const total = 1 + peers.size;
+    document.getElementById('txtPlayerCount').textContent = `인원: ${total} / ${MAX_PLAYERS}명`;
+    const list = document.getElementById('lobbyPlayerList');
+    let html = `<span class="p-badge">${isHost ? '👑' : '🧑'} ${myNick} (나)</span>`;
+    for (const p of peers.values()) {
+      html += `<span class="p-badge">${p.isHost ? '👑' : '🧑'} ${p.nick}</span>`;
+    }
+    list.innerHTML = html;
+    document.getElementById('btnStart').disabled = !isHost;
+    document.getElementById('btnStart').textContent = isHost
+      ? `게임 시작 (${total}인 출격 · 난이도 투표)`
+      : `방장이 게임을 시작할 때까지 대기 중...`;
+  }
+
+  function registerPeer(peerId, peerNick, peerIsHost = false, conn = null) {
+    if (!peerId || peerId === myId) return;
+    if (!peers.has(peerId)) {
+      if (1 + peers.size >= MAX_PLAYERS) return;
+      const color = PLAYER_COLORS[(peers.size + 1) % PLAYER_COLORS.length];
+      peers.set(peerId, {
+        id: peerId, nick: peerNick || '동료', isHost: peerIsHost,
+        conn, mesh: null, x: spawnBaseX, z: spawnBaseZ + 2.8, yaw: 0,
+        hp: 120, maxHp: 120, vote: 'normal', color
+      });
+      updateLobbyRosterUI();
+      showToast(`👋 [${peerNick || '동료'}] 님이 방에 입장했습니다! (${1 + peers.size}/4)`);
+    } else if (conn) {
+      peers.get(peerId).conn = conn;
+    }
+  }
+
+  function bindPeerConnection(conn) {
+    conn.on('open', () => {
+      conn.send({ type: 'hello', sender: myId, nick: myNick, room: roomCode, isHost });
+    });
+    conn.on('data', data => handleNetMessage(data, conn));
+    conn.on('close', () => {
+      for (const [pid, p] of peers.entries()) {
+        if (p.conn === conn) {
+          if (p.mesh) scene.remove(p.mesh);
+          peers.delete(pid);
+          updateLobbyRosterUI();
+          showToast(`🚪 [${p.nick}] 님의 연결이 종료되었습니다.`);
+          break;
+        }
+      }
+    });
+  }
+
+  function handleNetMessage(raw, srcConn = null) {
+    let data = raw;
+    if (typeof raw === 'string') {
+      try { data = JSON.parse(raw); } catch (e) { return; }
+    }
+    if (!data || data.sender === myId || data.room !== roomCode) return;
+
+    // Host relays any guest message to other connected guests (star topology)
+    if (isHost && srcConn) {
+      for (const p of peers.values()) {
+        if (p.conn && p.conn !== srcConn && p.conn.open) {
+          try { p.conn.send(data); } catch (e) {}
+        }
+      }
+    }
+
+    if (data.type === 'probe_room') {
+      // Guest scanning lobby slots asks for room metadata
+      if (isHost && srcConn && srcConn.open) {
+        srcConn.send({
+          type: 'room_info', sender: myId, room: roomCode,
+          title: roomTitle, hostNick: myNick,
+          count: 1 + peers.size, max: MAX_PLAYERS, started: gameStartedFlag
+        });
+      }
+      return;
+    }
+
+    if (data.type === 'hello') {
+      if (isHost && (gameStartedFlag || (!peers.has(data.sender) && 1 + peers.size >= MAX_PLAYERS))) {
+        if (srcConn && srcConn.open) srcConn.send({ type: 'room_full', sender: myId, room: roomCode });
+        return;
+      }
+      registerPeer(data.sender, data.nick, data.isHost, srcConn);
+      if (srcConn && srcConn.open) {
+        srcConn.send({ type: 'welcome', sender: myId, nick: myNick, room: roomCode, title: roomTitle, isHost });
+        if (isHost) {
+          for (const p of peers.values()) {
+            if (p.id !== data.sender) {
+              srcConn.send({ type: 'welcome', sender: p.id, nick: p.nick, room: roomCode, title: roomTitle, isHost: p.isHost });
+            }
+          }
+        }
+      }
+    } else if (data.type === 'room_full') {
+      showToast('⚠️ 방 인원이 가득 찼거나 이미 게임이 시작되었습니다!');
+    } else if (data.type === 'welcome') {
+      registerPeer(data.sender, data.nick, data.isHost, srcConn);
+      if (!isHost) {
+        document.getElementById('txtRoomState').textContent = `✅ [${data.title || roomCode}] 입장 완료! 방장 시작 대기중`;
+      }
+    } else if (data.type === 'countdown_start') {
+      spawnBaseX = data.spawnX;
+      spawnBaseZ = data.spawnZ;
+      runLobbyCountdown(false);
+    } else if (data.type === 'start_game') {
+      if (!running) {
+        spawnBaseX = data.spawnX;
+        spawnBaseZ = data.spawnZ;
+        launchGameSession(false);
+      }
+    } else if (data.type === 'vote') {
+      const p = peers.get(data.sender);
+      if (p) p.vote = data.diff;
+      renderVoteCounts();
+    } else if (data.type === 'vote_done') {
+      finalizeDifficultyVote(data.diff, false);
+    } else if (data.type === 'state') {
+      registerPeer(data.sender, data.nick, data.isHost, srcConn);
+      const p = peers.get(data.sender);
+      if (p) {
+        p.x = data.x; p.z = data.z; p.yaw = data.yaw;
+        p.hp = data.hp; p.maxHp = data.maxHp;
+        if (!p.mesh && running) p.mesh = createRemotePlayerMesh(p.color);
+        if (p.mesh) {
+          p.mesh.position.set(p.x, 0, p.z);
+          p.mesh.rotation.y = p.yaw;
+          p.mesh.visible = getFogStateAt(p.x, p.z) >= 1;
+        }
+      }
+    } else if (data.type === 'build_sync') {
+      if (data.bId === 'sub_campfire') {
+        const cf = createMainCampfire(data.x, data.z);
+        cf.isMain = false; cf.fuel = 80; cf.sight = 10;
+        campfires.push(cf);
+      } else {
+        const mesh = buildStructureMesh(data.bId, false);
+        mesh.position.set(data.x, 0, data.z);
+        mesh.rotation.y = data.yaw;
+        scene.add(mesh);
+        structures.push({
+          id: data.bId, name: data.name, mesh, x: data.x, z: data.z, yaw: data.yaw,
+          isBlocker: data.isBlocker, hp: data.hp, maxHp: data.hp, sight: data.sight, cd: 0, prodTimer: 0
+        });
+      }
+    }
+  }
+
+  function destroyPeerInstance() {
+    if (peerInstance) {
+      try { peerInstance.destroy(); } catch (e) {}
+      peerInstance = null;
+    }
+    peers.clear();
+  }
+
+  // Host claims the first available public lobby slot so all players can see it in the list!
+  function tryClaimLobbySlot(slotIdx = 0) {
+    if (slotIdx >= LOBBY_SLOTS.length) {
+      document.getElementById('txtRoomState').textContent = '⚠️ 현재 모든 공개 방 슬롯이 사용 중입니다.';
+      return;
+    }
+    const candidateId = LOBBY_SLOTS[slotIdx];
+    const p = new Peer(candidateId, { config: METERED_ICE_CONFIG });
+
+    p.on('open', () => {
+      peerInstance = p;
+      roomCode = candidateId;
+      isHost = true;
+      inRoom = true;
+      gameStartedFlag = false;
+      updateLobbyRosterUI();
+      document.getElementById('txtRoomState').textContent = `👑 대기방 개설 완료: [${roomTitle}]`;
+      document.getElementById('roomListBox').innerHTML = `
+        <div class="room-item" style="border-color:#10b981;">
+          <div class="room-item-info">
+            <strong>👑 ${roomTitle} (내 대기방)</strong>
+            <span>방장: ${myNick} · 유저들이 대기방 목록에서 찾아 입장할 수 있습니다</span>
+          </div>
+          <span style="color:#4ade80; font-weight:900; font-size:0.74rem;">대기중</span>
+        </div>`;
+      showToast(`👑 대기방 [${roomTitle}] 개설! 다른 유저들이 목록에서 입장할 수 있습니다.`);
+    });
+
+    p.on('connection', conn => {
+      bindPeerConnection(conn);
+    });
+
+    p.on('error', err => {
+      try { p.destroy(); } catch (e) {}
+      if (err.type === 'unavailable-id') {
+        tryClaimLobbySlot(slotIdx + 1);
+      } else {
+        document.getElementById('txtRoomState').textContent = `⚠️ 네트워크 오류: ${err.type}`;
+      }
+    });
+  }
+
+  document.getElementById('btnCreateRoom').addEventListener('click', () => {
+    if (typeof Peer === 'undefined') {
+      showToast('네트워크 모듈 로딩 중입니다. 잠시 후 다시 눌러주세요.');
+      return;
+    }
+    destroyPeerInstance();
+    myNick = document.getElementById('inpNick').value.trim() || '방장';
+    roomTitle = document.getElementById('inpRoomTitle').value.trim() || `${myNick}의 겨울나기 방`;
+    document.getElementById('txtRoomState').textContent = '⏳ 공개 대기방 개설 중...';
+    tryClaimLobbySlot(0);
+  });
+
+  // Scan all 12 public lobby slots and list active rooms for players to click & join!
+  function scanPublicRooms() {
+    if (typeof Peer === 'undefined') return;
+    if (inRoom && isHost) {
+      showToast('이미 방장으로 대기방을 개설했습니다.');
+      return;
+    }
+    const listBox = document.getElementById('roomListBox');
+    listBox.innerHTML = `<div style="font-size:0.74rem; color:#38bdf8; text-align:center; padding:10px;">🔍 열린 대기방을 검색하는 중... (Metered TURN)</div>`;
+
+    const scannerPeer = new Peer({ config: METERED_ICE_CONFIG });
+    const discovered = new Map();
+
+    scannerPeer.on('open', () => {
+      for (const slotId of LOBBY_SLOTS) {
+        const c = scannerPeer.connect(slotId, { reliable: true });
+        c.on('open', () => {
+          c.send({ type: 'probe_room', sender: myId, room: slotId });
+        });
+        c.on('data', d => {
+          if (d && d.type === 'room_info' && !d.started) {
+            discovered.set(slotId, d);
+            renderDiscoveredRooms(discovered);
+          }
+          setTimeout(() => { try { c.close(); } catch (e) {} }, 200);
+        });
+      }
+
+      setTimeout(() => {
+        try { scannerPeer.destroy(); } catch (e) {}
+        if (discovered.size === 0) {
+          listBox.innerHTML = `<div style="font-size:0.73rem; color:#94a3b8; text-align:center; padding:10px;">
+            현재 열린 대기방이 없습니다. <b>[👑 방 만들기]</b>로 새 방을 만들어 보세요!
+          </div>`;
+        }
+      }, 3200);
+    });
+  }
+
+  function renderDiscoveredRooms(discoveredMap) {
+    const listBox = document.getElementById('roomListBox');
+    let html = '';
+    for (const [slotId, info] of discoveredMap.entries()) {
+      const full = info.count >= info.max;
+      html += `<div class="room-item">
+        <div class="room-item-info">
+          <strong>🔥 ${info.title}</strong>
+          <span>방장: ${info.hostNick} · 인원 ${info.count}/${info.max}명</span>
+        </div>
+        <button class="mp-btn" style="padding:5px 10px; font-size:0.72rem;" onclick="joinPublicRoom('${slotId}', '${info.title.replace(/'/g, '')}')" ${full ? 'disabled' : ''}>
+          ${full ? '만원' : '입장하기'}
+        </button>
+      </div>`;
+    }
+    listBox.innerHTML = html;
+  }
+
+  window.joinPublicRoom = function(slotId, titleStr) {
+    myNick = document.getElementById('inpNick').value.trim() || '탐험가';
+    destroyPeerInstance();
+    roomCode = slotId;
+    roomTitle = titleStr;
+    isHost = false;
+    inRoom = true;
+    updateLobbyRosterUI();
+    document.getElementById('txtRoomState').textContent = `⏳ [${titleStr}] 방에 입장 중...`;
+
+    peerInstance = new Peer({ config: METERED_ICE_CONFIG });
+    peerInstance.on('open', () => {
+      const conn = peerInstance.connect(slotId, { reliable: true });
+      bindPeerConnection(conn);
+    });
+    peerInstance.on('error', err => {
+      document.getElementById('txtRoomState').textContent = `⚠️ 방 입장 실패 (${err.type})`;
+    });
+  };
+
+  document.getElementById('btnScanRooms').addEventListener('click', scanPublicRooms);
+  // Automatically scan open rooms when page loads!
+  window.addEventListener('load', () => setTimeout(scanPublicRooms, 700));
+
+  // --- IN-GAME DIFFICULTY VOTE LOGIC ---
+  function openDifficultyVote() {
+    voteActive = true;
+    voteTimeLeft = 15.0;
+    myVote = 'normal';
+    document.getElementById('voteOverlay').classList.remove('hidden');
+    document.getElementById('btnConfirmVote').style.display = isHost ? 'block' : 'none';
+    renderVoteCounts();
+  }
+
+  function renderVoteCounts() {
+    const counts = { easy: 0, normal: 0, hard: 0, hell: 0, nightmare: 0 };
+    if (counts[myVote] !== undefined) counts[myVote]++;
+    for (const p of peers.values()) {
+      if (counts[p.vote] !== undefined) counts[p.vote]++;
+    }
+    for (const k of Object.keys(counts)) {
+      const el = document.getElementById('vc-' + k);
+      if (el) el.textContent = `${counts[k]}표`;
+    }
+    document.querySelectorAll('.vote-opt').forEach(opt => {
+      opt.classList.toggle('selected', opt.dataset.diff === myVote);
+    });
+  }
+
+  document.querySelectorAll('.vote-opt').forEach(opt => {
+    opt.addEventListener('click', () => {
+      if (!voteActive) return;
+      myVote = opt.dataset.diff;
+      renderVoteCounts();
+      broadcastNet({ type: 'vote', diff: myVote });
+    });
+  });
+
+  function computeWinningDifficulty() {
+    const order = ['easy', 'normal', 'hard', 'hell', 'nightmare'];
+    const counts = { easy: 0, normal: 0, hard: 0, hell: 0, nightmare: 0 };
+    counts[myVote]++;
+    for (const p of peers.values()) {
+      if (counts[p.vote] !== undefined) counts[p.vote]++;
+    }
+    let best = 'normal', bestC = -1;
+    for (const k of order) {
+      if (counts[k] > bestC) { bestC = counts[k]; best = k; }
+    }
+    return best;
+  }
+
+  function finalizeDifficultyVote(chosenKey, broadcast = true) {
+    if (!voteActive) return;
+    voteActive = false;
+    selectedDiffKey = chosenKey || computeWinningDifficulty();
+    diffCfg = DIFFICULTIES[selectedDiffKey];
+    document.getElementById('voteOverlay').classList.add('hidden');
+    if (broadcast && isHost) {
+      broadcastNet({ type: 'vote_done', diff: selectedDiffKey });
+    }
+    showToast(`🗳️ 난이도 투표 확정: [${diffCfg.label}] 모드로 생존을 시작합니다!`);
+  }
+
+  document.getElementById('btnConfirmVote').addEventListener('click', () => {
+    if (isHost) finalizeDifficultyVote(computeWinningDifficulty(), true);
+  });
+
+
+  // Random Spawn Position for Campfire & Player on clear Snowland (terrain === 0)
+  let spawnBaseX = 0;
+  let spawnBaseZ = 0;
+
+  function pickRandomStartLocation() {
+    for (let tries = 0; tries < 200; tries++) {
+      const rx = (Math.random() - 0.5) * 124; // -62 .. +62
+      const rz = (Math.random() - 0.5) * 124;
+      // Ensure 5x5 area around spawn is passable snowland (not cliff=1 or river=2)
+      let clear = true;
+      for (let dz = -4; dz <= 4; dz += 2) {
+        for (let dx = -4; dx <= 4; dx += 2) {
+          const t = getTerrainAt(rx + dx, rz + dz);
+          if (t !== 0) { clear = false; break; }
+        }
+        if (!clear) break;
+      }
+      if (clear) {
+        spawnBaseX = rx;
+        spawnBaseZ = rz;
+        return;
+      }
+    }
+    spawnBaseX = 0;
+    spawnBaseZ = 0;
+  }
+
+  let running = false;
+  const player = {
+    x: 0, z: 3.0, yaw: 0,
+    hp: 120, maxHp: 120,
+    temp: 100, hunger: 100,
+    bagSlots: 4, // Starts with 4 slots! Expandable to 8 -> 12 by crafting bags!
+    bagName: '기본 주머니',
+    weapon: { id: 'basic', name: '낡은 손도끼', atk: 32, gather: 1, range: 2.8 },
+    armor: { id: 'basic', name: '얇은 외투', maxHp: 120, coldResist: 1.0 },
+    relic: null,
+    swingTimer: 0, kills: 0
+  };
+
+  let day = 1;
+  let isNight = false;
+  let phaseTimer = DAY_LEN;
+  let nightWaveSpawned = 0;
+  let nightSpawnTimer = 0;
+
+  const campfires = [];
+  const resources = [];
+  const structures = [];
+  const beasts = [];
+  const projectiles = [];
+
+  let placingBuilding = null;
+  let ghostMesh = null;
+  let ghostPos = new THREE.Vector3();
+  let ghostYaw = 0;
+
+  function canWalkAt(wx, wz) {
+    if (wx < -85 || wx > 85 || wz < -85 || wz > 85) return false;
+    const t = getTerrainAt(wx, wz);
+    if (t === 1 || t === 2) return false;
+    return true;
+  }
+
+  function initWorld(repick = true) {
+    if (repick) pickRandomStartLocation();
+    campfires.push(createMainCampfire(spawnBaseX, spawnBaseZ));
+    player.x = spawnBaseX;
+    player.z = spawnBaseZ + 2.8;
+
+    // Starting items scaled by selected difficulty
+    tryAddToInventory('wood', diffCfg.startWood);
+    tryAddToInventory('stone', diffCfg.startStone);
+    tryAddToInventory('cookedMeat', diffCfg.startMeat);
+
+    const scatter = (count, minDistFromBase, creator) => {
+      let placed = 0, tries = 0;
+      while (placed < count && tries < count * 12) {
+        tries++;
+        const rx = (Math.random() - 0.5) * 164;
+        const rz = (Math.random() - 0.5) * 164;
+        if (Math.hypot(rx - spawnBaseX, rz - spawnBaseZ) < minDistFromBase) continue;
+        if (getTerrainAt(rx, rz) === 0) {
+          resources.push(creator(rx, rz));
+          placed++;
+        }
+      }
+    };
+
+    scatter(140, 5.5, createPineTree);
+    scatter(56, 7.0, createRock);
+    scatter(32, 14.0, createCrystalNode);
+    scatter(34, 5.5, createBerryBush);
+
+    const wildKinds = ['rabbit', 'rabbit', 'stag', 'stag', 'wolf', 'boar'];
+    let spawnedWild = 0, wTries = 0;
+    while (spawnedWild < 18 && wTries < 160) {
+      wTries++;
+      const bx = (Math.random() - 0.5) * 156;
+      const bz = (Math.random() - 0.5) * 156;
+      if (Math.hypot(bx - spawnBaseX, bz - spawnBaseZ) < 12) continue;
+      if (canWalkAt(bx, bz)) {
+        spawnBeast(bx, bz, wildKinds[spawnedWild % wildKinds.length], false);
+        spawnedWild++;
+      }
+    }
+  }
+
+  // --- 9. PLACEMENT & ROTATION ---
+  function startPlacement(bDef) {
+    cancelPlacement();
+    placingBuilding = bDef;
+    ghostYaw = 0;
+    ghostMesh = buildStructureMesh(bDef.id, true);
+    ghostMesh.position.set(player.x, 0, player.z + 2.5);
+    scene.add(ghostMesh);
+    document.getElementById('menuDrawer').classList.add('hidden');
+    document.getElementById('placeText').textContent = `[${bDef.name}] 지면 클릭으로 건설 · [R] 회전`;
+    document.getElementById('placeBanner').classList.remove('hidden');
+  }
+
+  function rotateGhost() {
+    if (!ghostMesh) return;
+    ghostYaw += Math.PI / 4;
+    ghostMesh.rotation.y = ghostYaw;
+  }
+
+  function cancelPlacement() {
+    placingBuilding = null;
+    if (ghostMesh) { scene.remove(ghostMesh); ghostMesh = null; }
+    document.getElementById('placeBanner').classList.add('hidden');
+  }
+
+  document.getElementById('btnRotateGhost').addEventListener('click', rotateGhost);
+  document.getElementById('btnCancelPlace').addEventListener('click', cancelPlacement);
+
+  renderer.domElement.addEventListener('mousemove', e => {
+    if (!placingBuilding || !ghostMesh) return;
+    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(mouseNDC, camera);
+    if (raycaster.ray.intersectPlane(rayPlane, ghostPos)) {
+      ghostMesh.position.set(ghostPos.x, 0, ghostPos.z);
+    }
+  });
+
+  renderer.domElement.addEventListener('pointerdown', e => {
+    if (!running || !placingBuilding || !ghostMesh) return;
+    if (e.button === 2) { cancelPlacement(); return; }
+    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(mouseNDC, camera);
+    if (raycaster.ray.intersectPlane(rayPlane, ghostPos)) {
+      confirmBuildAt(ghostPos.x, ghostPos.z, ghostYaw);
+    }
+  });
+  window.addEventListener('contextmenu', e => {
+    if (placingBuilding) { e.preventDefault(); cancelPlacement(); }
+  });
+
+  function formatCost(costObj) {
+    return Object.entries(costObj).map(([k, v]) => `${ITEM_META[k].name} ${v}`).join(' · ');
+  }
+
+  function confirmBuildAt(bx, bz, yaw) {
+    const bDef = placingBuilding;
+    if (!bDef) return;
+    if (bDef.id === 'rescue_beacon' && day < TARGET_DAYS) {
+      showToast(`구조 신호탑은 ${TARGET_DAYS}일차 아침부터 건설할 수 있습니다!`);
+      return;
+    }
+    if (!hasCost(bDef.cost)) { showToast('인벤토리에 재료가 부족합니다!'); return; }
+    if (Math.hypot(bx - player.x, bz - player.z) > 19) { showToast('플레이어와 너무 멉니다!'); return; }
+    if (getFogStateAt(bx, bz) === 0) { showToast('미탐색 안개 지역에는 지을 수 없습니다!'); return; }
+    if (getTerrainAt(bx, bz) === 1 || getTerrainAt(bx, bz) === 2) {
+      showToast('절벽이나 물길 위에는 건설할 수 없습니다!');
+      return;
+    }
+
+    payCost(bDef.cost);
+
+    if (bDef.id === 'sub_campfire') {
+      const cf = createMainCampfire(bx, bz);
+      cf.isMain = false; cf.fuel = 80; cf.sight = 10;
+      campfires.push(cf);
+    } else {
+      const mesh = buildStructureMesh(bDef.id, false);
+      mesh.position.set(bx, 0, bz);
+      mesh.rotation.y = yaw;
+      scene.add(mesh);
+
+      const hpMap = {
+        workbench: 240, cooking_pot: 220, smeltery: 320, lumber_mill: 340,
+        forge: 380, greenhouse: 320, arcane_lab: 420,
+        wood_wall: 280, stone_wall: 750, steel_wall: 1500,
+        watchtower: 340, flame_tower: 420, ballista_tower: 520, tesla_tower: 640,
+        rescue_beacon: 1200
+      };
+      const isBlocker = ['wood_wall', 'stone_wall', 'steel_wall'].includes(bDef.id);
+      structures.push({
+        id: bDef.id, name: bDef.name, mesh, x: bx, z: bz, yaw,
+        isBlocker, hp: hpMap[bDef.id] || 280, maxHp: hpMap[bDef.id] || 280, sight: bDef.sight, cd: 0, prodTimer: 0
+      });
+    }
+
+    showToast(`🏗️ [${bDef.name}] 건설 완료!`);
+    if (inRoom) {
+      const hpVal = structures.length > 0 ? structures[structures.length - 1].maxHp : 280;
+      const blockerVal = ['wood_wall', 'stone_wall', 'steel_wall'].includes(bDef.id);
+      broadcastNet({
+        type: 'build_sync', bId: bDef.id, name: bDef.name,
+        x: bx, z: bz, yaw, isBlocker: blockerVal, hp: hpVal, sight: bDef.sight
+      });
+    }
+
+    if (bDef.id === 'rescue_beacon') {
+      cancelPlacement();
+      running = false;
+      document.getElementById('endTitle').textContent = '🎉 혹한 생존 & 구조 성공!';
+      document.getElementById('endStats').textContent = `[${diffCfg.label}] ${day}일차에 구조 신호탑을 완공하여 무사히 탈출했습니다! (처치한 야수: ${player.kills}마리)`;
+      document.getElementById('endOverlay').classList.remove('hidden');
+      return;
+    }
+
+    if (!['wood_wall', 'stone_wall', 'steel_wall'].includes(bDef.id) || !hasCost(bDef.cost)) {
+      cancelPlacement();
+    }
+    renderDrawer();
+  }
+
+  // --- 10. VISUAL TECH ROADMAP & DRAWER ---
+  let activeDrawerTab = 'build_tech';
+
+  function hasBuilding(id) {
+    return structures.some(s => s.id === id);
+  }
+  function getBuildingName(id) {
+    const b = BUILDINGS.find(x => x.id === id);
+    return b ? b.name : id;
+  }
+
+  function renderTechRoadmap() {
+    const fc = document.getElementById('techFlowContainer');
+    if (!fc) return;
+    const steps = [
+      { id: 'workbench', step: 'STEP 1', icon: '🪚', name: '목공 작업대', unlock: '가죽배낭·판자·벽돌' },
+      { id: 'smeltery', step: 'STEP 2', icon: '🏭', name: '석재 제련소', unlock: '철괴·정령핵·석조성벽' },
+      { id: 'forge', step: 'STEP 3', icon: '⚒️', name: '강철 대장간', unlock: '대형배낭·미늘창·발리스타' },
+      { id: 'arcane_lab', step: 'STEP 4', icon: '🔮', name: '고대 마력 공방', unlock: '번개탑·룬대검·불씨부적' },
+      { id: 'rescue_beacon', step: 'STEP 5', icon: '📡', name: '구조 신호탄 탑', unlock: '10일차 최종 탈출' }
+    ];
+
+    let foundNext = false;
+    const html = steps.map((s, idx) => {
+      const isDone = hasBuilding(s.id);
+      let cls = '';
+      if (isDone) cls = 'done';
+      else if (!foundNext) { cls = 'current'; foundNext = true; }
+
+      return `<div class="step-box ${cls}">
+        <span class="step-num">${isDone ? '완료' : s.step}</span>
+        <span class="step-icon">${s.icon}</span>
+        <span class="step-name">${s.name}</span>
+        <span class="step-unlock">${s.unlock}</span>
+      </div>` + (idx < steps.length - 1 ? `<div class="step-arrow">➜</div>` : '');
+    }).join('');
+
+    fc.innerHTML = `<div class="roadmap-wrap">
+      <div class="roadmap-title">
+        <span>🧭 핵심 테크트리 진행 순서 (STEP 1 ➜ STEP 5)</span>
+        <span style="color:#fbbf24; font-size:0.70rem;">노란색 테두리가 지금 지어야 할 다음 단계입니다</span>
+      </div>
+      <div class="roadmap-steps">${html}</div>
+    </div>`;
+  }
+
+  function renderCardHTML(item, mode) {
+    const unlocked = !item.req || hasBuilding(item.req);
+    const dayOk = item.id !== 'rescue_beacon' || day >= TARGET_DAYS;
+    const isEquipped = mode === 'eq' && (
+      (item.slot === 'weapon' && player.weapon.id === item.id) ||
+      (item.slot === 'armor' && player.armor.id === item.id) ||
+      (item.slot === 'relic' && player.relic && player.relic.id === item.id) ||
+      (item.slot === 'bag' && player.bagSlots >= item.stats.slots)
+    );
+    const canAfford = unlocked && dayOk && !isEquipped && hasCost(item.cost);
+
+    let btnText = '';
+    if (isEquipped) btnText = item.slot === 'bag' ? '확장 완료' : '현재 장착중';
+    else if (!unlocked) btnText = `🔒 ${getBuildingName(item.req)} 필요`;
+    else if (!dayOk) btnText = `🔒 ${TARGET_DAYS}일차 해금`;
+    else btnText = `${mode === 'build' ? '건설' : '제작'} (${formatCost(item.cost)})`;
+
+    const actionFn = mode === 'build' ? `selectBuild('${item.id}')` : `craftItem('${item.id}')`;
+
+    return `<div class="recipe-card ${unlocked ? '' : 'locked'}">
+      <div>
+        <div class="card-top">
+          <div class="card-icon">${item.icon}</div>
+          <div class="card-meta">
+            <h4>${item.name}</h4>
+            <div class="req">${item.req ? `선행: ${getBuildingName(item.req)}` : '기본 해금'}</div>
+          </div>
+        </div>
+        <div class="stat-badges">${item.badges.map(bg => `<span class="s-badge">${bg}</span>`).join('')}</div>
+      </div>
+      <button class="${isEquipped ? 'equipped' : ''}" onclick="${actionFn}" ${canAfford ? '' : 'disabled'}>
+        ${btnText}
+      </button>
+    </div>`;
+  }
+
+  function renderDrawer() {
+    renderTechRoadmap();
+    const box = document.getElementById('drawerContent');
+    if (!box) return;
+
+    if (activeDrawerTab === 'build_tech') {
+      const tiers = [
+        { t: 1, label: '1단계 · 기초 거점 & 작업대 (게임 시작 직후)', req: null },
+        { t: 2, label: '2단계 · 석재 제련 & 자동 제재 (작업대 완공 후)', req: 'workbench' },
+        { t: 3, label: '3단계 · 강철 대장간 & 온실 (제련소 완공 후)', req: 'smeltery' },
+        { t: 4, label: '4~5단계 · 고대 마력 공방 & 구조 신호탑 (대장간 완공 후)', req: 'forge' }
+      ];
+      box.innerHTML = tiers.map(sec => {
+        const list = BUILDINGS.filter(b => b.cat === 'tech' && (sec.t === 4 ? b.tier >= 4 : b.tier === sec.t));
+        const secUnlocked = !sec.req || hasBuilding(sec.req);
+        return `<div class="tier-section">
+          <div class="tier-header ${secUnlocked ? '' : 'locked-sec'}">
+            <span>${sec.label}</span>
+            <span>${secUnlocked ? '✅ 해금됨' : '🔒 이전 단계 필요'}</span>
+          </div>
+          <div class="item-grid">${list.map(b => renderCardHTML(b, 'build')).join('')}</div>
+        </div>`;
+      }).join('');
+    } else if (activeDrawerTab === 'build_def') {
+      const wallsList = BUILDINGS.filter(b => b.cat === 'def' && b.id.includes('wall'));
+      const towersList = BUILDINGS.filter(b => b.cat === 'def' && b.id.includes('tower'));
+      box.innerHTML = `
+        <div class="tier-section">
+          <div class="tier-header"><span>🧱 1~3단계 길막 방어 성벽</span></div>
+          <div class="item-grid">${wallsList.map(b => renderCardHTML(b, 'build')).join('')}</div>
+        </div>
+        <div class="tier-section">
+          <div class="tier-header"><span>🏹 1~4단계 자동 방어 포탑</span></div>
+          <div class="item-grid">${towersList.map(b => renderCardHTML(b, 'build')).join('')}</div>
+        </div>
+      `;
+    } else if (activeDrawerTab === 'craft_mat') {
+      const mats = RECIPES.filter(r => r.cat === 'mat');
+      box.innerHTML = `<div class="item-grid">${mats.map(r => renderCardHTML(r, 'craft')).join('')}</div>`;
+    } else if (activeDrawerTab === 'craft_eq') {
+      const bags = RECIPES.filter(r => r.cat === 'eq' && r.slot === 'bag');
+      const eqs = RECIPES.filter(r => r.cat === 'eq' && r.slot !== 'bag');
+      box.innerHTML = `
+        <div class="tier-section">
+          <div class="tier-header"><span>🎒 인벤토리 슬롯 확장 가방 (4칸 ➜ 8칸 ➜ 12칸)</span></div>
+          <div class="item-grid">${bags.map(r => renderCardHTML(r, 'eq')).join('')}</div>
+        </div>
+        <div class="tier-section">
+          <div class="tier-header"><span>⚔️ 무기 · 방한복 · 장신구</span></div>
+          <div class="item-grid">${eqs.map(r => renderCardHTML(r, 'eq')).join('')}</div>
+        </div>
+      `;
+    }
+  }
+
+  window.selectBuild = function(id) {
+    const bDef = BUILDINGS.find(b => b.id === id);
+    if (bDef) startPlacement(bDef);
+  };
+
+  window.craftItem = function(id) {
+    const r = RECIPES.find(x => x.id === id);
+    if (!r || !hasCost(r.cost)) return;
+    if (r.req && !hasBuilding(r.req)) return;
+
+    payCost(r.cost);
+    if (id === 'c_plank') giveOrDropItem('plank', 3, player.x, player.z);
+    else if (id === 'c_brick') giveOrDropItem('brick', 3, player.x, player.z);
+    else if (id === 'c_leather') giveOrDropItem('leather', 2, player.x, player.z);
+    else if (id === 'c_iron') giveOrDropItem('iron', 2, player.x, player.z);
+    else if (id === 'c_core') giveOrDropItem('core', 1, player.x, player.z);
+    else if (id === 'c_stew') giveOrDropItem('stew', 2, player.x, player.z);
+    else if (id === 'c_potion') giveOrDropItem('potion', 2, player.x, player.z);
+    else if (r.slot === 'bag') {
+      player.bagSlots = Math.max(player.bagSlots, r.stats.slots);
+      player.bagName = r.name.split(' (')[0];
+      renderInventoryUI();
+      showToast(`🎒 [${r.name}] 제작 완료! 인벤토리가 ${player.bagSlots}칸으로 확장되었습니다!`);
+    } else if (r.slot === 'weapon') {
+      player.weapon = { id: r.id, name: r.name, icon: r.icon, ...r.stats };
+      axeBlade.material.color.setHex(r.id === 'w_frost_blade' ? 0x38bdf8 : 0xf8fafc);
+      axeBlade.scale.set(1.2, 1.35, 1.35);
+      showToast(`⚔️ [${r.name}] 제작 및 장착 완료!`);
+    } else if (r.slot === 'armor') {
+      player.armor = { id: r.id, name: r.name, icon: r.icon, ...r.stats };
+      player.maxHp = r.stats.maxHp;
+      player.hp = Math.min(player.maxHp, player.hp + 60);
+      cloakMesh.material.color.setHex(r.id === 'a_rune_plate' ? 0x38bdf8 : 0xf8fafc);
+      showToast(`🧥 [${r.name}] 제작 및 장착 완료!`);
+    } else if (r.slot === 'relic') {
+      player.relic = { id: r.id, name: r.name, icon: r.icon, ...r.stats };
+      showToast(`💍 [${r.name}] 제작 및 장착 완료!`);
+    }
+    if (r.cat === 'mat') showToast(`✨ [${r.name}] 조합 완료!`);
+    renderDrawer();
+  };
+
+  function openDrawer(tab) {
+    cancelPlacement();
+    activeDrawerTab = tab;
+    document.querySelectorAll('.d-tab[data-tab]').forEach(t => {
+      t.classList.toggle('active', t.dataset.tab === tab);
+    });
+    document.getElementById('menuDrawer').classList.remove('hidden');
+    renderDrawer();
+  }
+  document.querySelectorAll('.d-tab[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => openDrawer(btn.dataset.tab));
+  });
+  document.getElementById('btnCloseDrawer').addEventListener('click', () => {
+    document.getElementById('menuDrawer').classList.add('hidden');
+  });
+  document.getElementById('btnOpenBuild').addEventListener('click', () => openDrawer('build_tech'));
+  document.getElementById('btnOpenCraft').addEventListener('click', () => openDrawer('craft_mat'));
+  document.getElementById('btnOpenEquip').addEventListener('click', () => openDrawer('craft_eq'));
+
+  // --- 11. INPUT & GATHERING / COMBAT (DROPS TO GROUND!) ---
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (!running) return;
+    if (e.code === 'Space') { e.preventDefault(); doAction(); }
+    if (e.code === 'KeyE') pickupNearestGroundItem();
+    if (e.code === 'Digit1') eatFood();
+    if (e.code === 'Digit2') stokeAndCook();
+    if (e.code === 'KeyB') openDrawer('build_tech');
+    if (e.code === 'KeyC') openDrawer('craft_mat');
+    if (e.code === 'KeyV') openDrawer('craft_eq');
+    if (e.code === 'KeyR' && placingBuilding) rotateGhost();
+    if (e.code === 'Escape') {
+      cancelPlacement();
+      document.getElementById('menuDrawer').classList.add('hidden');
+    }
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+  }
+
+  function doAction() {
+    if (player.swingTimer > 0) return;
+    player.swingTimer = 0.26;
+
+    const atkPower = player.weapon.atk;
+    const gatherPower = player.weapon.gather;
+    const reach = player.weapon.range || 2.8;
+
+    let hitBeast = null, bestB = reach;
+    for (const b of beasts) {
+      const d = Math.hypot(b.x - player.x, b.z - player.z);
+      if (d < bestB) { bestB = d; hitBeast = b; }
+    }
+    if (hitBeast) {
+      player.yaw = Math.atan2(hitBeast.x - player.x, hitBeast.z - player.z);
+      hitBeast.hp -= atkPower;
+      hitBeast.fleeTimer = 1.4;
+      const nx = hitBeast.x + Math.sin(player.yaw) * 0.85;
+      const nz = hitBeast.z + Math.cos(player.yaw) * 0.85;
+      if (canWalkAt(nx, nz)) { hitBeast.x = nx; hitBeast.z = nz; }
+      if (hitBeast.hp <= 0) {
+        scene.remove(hitBeast.mesh);
+        beasts.splice(beasts.indexOf(hitBeast), 1);
+        player.kills++;
+        // Drop meat & probabilistic leather on the ground!
+        spawnGroundDrop('rawMeat', hitBeast.meat, hitBeast.x, hitBeast.z);
+        const gotLeather = Math.random() < hitBeast.leatherChance ? hitBeast.leatherQty : 0;
+        if (gotLeather > 0) spawnGroundDrop('leather', gotLeather, hitBeast.x, hitBeast.z);
+        const lMsg = gotLeather > 0 ? ` (가죽 +${gotLeather} 드랍!)` : '';
+        showToast(`${hitBeast.icon} ${hitBeast.label} 사냥!${lMsg} 바닥 전리품을 [E]로 주우세요!`);
+      }
+      return;
+    }
+
+    let hitRes = null, bestR = 2.9;
+    for (const r of resources) {
+      const d = Math.hypot(r.x - player.x, r.z - player.z);
+      if (d < bestR) { bestR = d; hitRes = r; }
+    }
+    if (hitRes) {
+      player.yaw = Math.atan2(hitRes.x - player.x, hitRes.z - player.z);
+      hitRes.hp -= gatherPower;
+      hitRes.mesh.scale.multiplyScalar(0.93);
+      if (hitRes.hp <= 0) {
+        scene.remove(hitRes.mesh);
+        resources.splice(resources.indexOf(hitRes), 1);
+        const bonus = gatherPower - 1;
+        if (hitRes.type === 'tree') {
+          spawnGroundDrop('wood', 6 + bonus * 3, hitRes.x, hitRes.z);
+          showToast(`🪵 원목이 바닥에 떨어졌습니다! [줍기 (E)]로 획득하세요.`);
+        } else if (hitRes.type === 'rock') {
+          spawnGroundDrop('stone', 5 + bonus * 3, hitRes.x, hitRes.z);
+          showToast(`🪨 원석이 바닥에 떨어졌습니다! [줍기 (E)]로 획득하세요.`);
+        } else if (hitRes.type === 'crystal') {
+          spawnGroundDrop('crystal', 2 + bonus, hitRes.x, hitRes.z);
+          showToast(`💎 푸른 마력석이 바닥에 떨어졌습니다! [줍기 (E)]`);
+        } else if (hitRes.type === 'berry') {
+          spawnGroundDrop('cookedMeat', 1, hitRes.x, hitRes.z);
+          showToast(`🍒 산열매가 바닥에 떨어졌습니다! [줍기 (E)]`);
+        }
+      }
+    }
+  }
+
+  function eatFood() {
+    if (player.temp < 45 && getTotalItemCount('potion') > 0) {
+      payCost({ potion: 1 });
+      player.temp = Math.min(100, player.temp + 65);
+      player.hp = Math.min(player.maxHp, player.hp + 35);
+      showToast('🧪 화염 온기 비약 복용! 체온 +65, 체력 +35 회복');
+    } else if (getTotalItemCount('stew') > 0) {
+      payCost({ stew: 1 });
+      player.hunger = Math.min(100, player.hunger + 75);
+      player.hp = Math.min(player.maxHp, player.hp + 50);
+      showToast('🍲 영양 곰고기 스튜 섭취! 허기 +75, 체력 +50 회복');
+    } else if (getTotalItemCount('cookedMeat') > 0) {
+      payCost({ cookedMeat: 1 });
+      player.hunger = Math.min(100, player.hunger + 45);
+      player.hp = Math.min(player.maxHp, player.hp + 25);
+      showToast('🍖 구운고기 섭취! 허기 +45, 체력 +25');
+    } else if (getTotalItemCount('potion') > 0) {
+      payCost({ potion: 1 });
+      player.temp = Math.min(100, player.temp + 65);
+      player.hp = Math.min(player.maxHp, player.hp + 35);
+      showToast('🧪 화염 온기 비약 복용! 체온 +65, 체력 +35 회복');
+    } else if (getTotalItemCount('rawMeat') > 0) {
+      payCost({ rawMeat: 1 });
+      player.hunger = Math.min(100, player.hunger + 20);
+      showToast('🥩 생고기 섭취 (허기 +20). 모닥불에서 구우면 효율 2배!');
+    } else {
+      showToast('인벤토리에 식량이나 물약이 없습니다!');
+    }
+  }
+
+  function stokeAndCook() {
+    let nearest = null, nd = 5.0;
+    for (const c of campfires) {
+      const d = Math.hypot(c.x - player.x, c.z - player.z);
+      if (d < nd) { nd = d; nearest = c; }
+    }
+    if (!nearest) { showToast('모닥불 근처에서 장작 투입 및 고기 조리가 가능합니다!'); return; }
+
+    let acted = false;
+    const rawCount = getTotalItemCount('rawMeat');
+    if (rawCount > 0) {
+      payCost({ rawMeat: rawCount });
+      giveOrDropItem('cookedMeat', rawCount, player.x, player.z);
+      showToast(`🍳 생고기 ${rawCount}개를 구운고기로 조리했습니다!`);
+      acted = true;
+    }
+    if (getTotalItemCount('wood') >= 5 && nearest.fuel < 92) {
+      payCost({ wood: 5 });
+      nearest.fuel = Math.min(nearest.maxFuel, nearest.fuel + 45);
+      if (!acted) showToast('🔥 모닥불에 장작을 투입했습니다!');
+      acted = true;
+    }
+    if (!acted) showToast('조리할 생고기가 없거나 화력이 가득 찼습니다.');
+  }
+
+  document.getElementById('btnAction').addEventListener('click', doAction);
+  document.getElementById('btnPickup').addEventListener('click', pickupNearestGroundItem);
+  document.getElementById('btnEat').addEventListener('click', eatFood);
+  document.getElementById('btnStoke').addEventListener('click', stokeAndCook);
+
+  // --- 12. 6 DIVERSE WILDLIFE & PREDATOR SPECIES ---
+  const BEAST_SPECS = {
+    rabbit: {
+      icon: '🐇', label: '설원 흰토끼', passive: true,
+      col: 0xf8fafc, eye: 0xef4444, scale: [0.55, 0.55, 0.65],
+      hp: 25, spd: 4.1, dmg: 0, meat: 1, leatherChance: 0.45, leatherQty: 1
+    },
+    stag: {
+      icon: '🦌', label: '설원 순록', passive: true,
+      col: 0x92400e, eye: 0x0f172a, scale: [0.95, 1.15, 1.2],
+      hp: 60, spd: 3.8, dmg: 0, meat: 3, leatherChance: 0.85, leatherQty: 2
+    },
+    boar: {
+      icon: '🐗', label: '송곳니 멧돼지', passive: false,
+      col: 0x57534e, eye: 0xfbbf24, scale: [0.95, 0.85, 1.05],
+      hp: 100, spd: 5.0, dmg: 10, meat: 3, leatherChance: 0.75, leatherQty: 1
+    },
+    wolf: {
+      icon: '🐺', label: '회색 늑대', passive: false,
+      col: 0x334155, eye: 0xfacc15, scale: [0.85, 0.85, 1.0],
+      hp: 70, spd: 4.8, dmg: 7, meat: 2, leatherChance: 0.55, leatherQty: 1
+    },
+    dire: {
+      icon: '🐺', label: '칠흑 다이어울프', passive: false,
+      col: 0x1e1b4b, eye: 0xf43f5e, scale: [1.18, 1.18, 1.25],
+      hp: 140, spd: 4.4, dmg: 12, meat: 2, leatherChance: 0.80, leatherQty: 1
+    },
+    bear: {
+      icon: '🐻', label: '거대 설원 곰', passive: false,
+      col: 0x451a03, eye: 0xef4444, scale: [1.55, 1.45, 1.55],
+      hp: 300, spd: 3.4, dmg: 18, meat: 4, leatherChance: 1.0, leatherQty: 2
+    }
+  };
+
+  function spawnBeast(bx, bz, kind, aggressiveNight) {
+    const spec = BEAST_SPECS[kind] || BEAST_SPECS.wolf;
+    const wg = new THREE.Group();
+    wg.position.set(bx, 0, bz);
+
+    const furMat = new THREE.MeshStandardMaterial({ color: spec.col, roughness: 0.85 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 1.25), furMat);
+    body.position.y = 0.45; body.castShadow = true; wg.add(body);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.48, 0.55), furMat);
+    head.position.set(0, 0.68, 0.68); wg.add(head);
+
+    if (kind === 'stag') {
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+      const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.65, 5), hornMat);
+      h1.position.set(-0.18, 1.15, 0.65); h1.rotation.z = 0.35;
+      const h2 = h1.clone(); h2.position.x = 0.18; h2.rotation.z = -0.35;
+      wg.add(h1, h2);
+    } else if (kind === 'rabbit') {
+      const ear1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.1), furMat);
+      ear1.position.set(-0.12, 1.05, 0.6);
+      const ear2 = ear1.clone(); ear2.position.x = 0.12;
+      wg.add(ear1, ear2);
+    } else if (kind === 'boar') {
+      const tuskMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const t1 = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.32, 5), tuskMat);
+      t1.rotation.x = Math.PI / 2.5; t1.position.set(-0.2, 0.55, 0.98);
+      const t2 = t1.clone(); t2.position.x = 0.2;
+      wg.add(t1, t2);
+    }
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: spec.eye });
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), eyeMat);
+    e1.position.set(-0.15, 0.74, 0.94);
+    const e2 = e1.clone(); e2.position.x = 0.15; wg.add(e1, e2);
+
+    wg.scale.set(...spec.scale);
+    wg.visible = false;
+    scene.add(wg);
+
+    beasts.push({
+      mesh: wg, x: bx, z: bz, kind,
+      icon: spec.icon, label: spec.label, passive: spec.passive,
+      aggressiveNight,
+      hp: Math.round((spec.hp + (spec.passive ? 0 : day * 16)) * (spec.passive ? 1 : diffCfg.enemyHpMult)),
+      maxHp: Math.round((spec.hp + (spec.passive ? 0 : day * 16)) * (spec.passive ? 1 : diffCfg.enemyHpMult)),
+      spd: spec.spd * (spec.passive ? 1 : diffCfg.enemySpdMult),
+      dmg: Math.round(spec.dmg * diffCfg.enemyDmgMult),
+      meat: spec.meat, leatherChance: spec.leatherChance, leatherQty: spec.leatherQty,
+      atkCd: 0, slowTimer: 0, fleeTimer: 0
+    });
+  }
+
+  function spawnNightRaider() {
+    for (let tries = 0; tries < 20; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = 26 + Math.random() * 16;
+      const bx = spawnBaseX + Math.cos(a) * dist;
+      const bz = spawnBaseZ + Math.sin(a) * dist;
+      if (canWalkAt(bx, bz)) {
+        let kind = 'wolf';
+        const r = Math.random();
+        if (day >= 5 && r < 0.24) kind = 'bear';
+        else if (day >= 3 && r < 0.52) kind = 'dire';
+        else if (day >= 2 && r < 0.72) kind = 'boar';
+        spawnBeast(bx, bz, kind, true);
+        break;
+      }
+    }
+  }
+
+  function updateFogOfWar() {
+    for (let i = 0; i < fogGrid.length; i++) {
+      if (fogGrid[i] === 2) fogGrid[i] = 1;
+    }
+
+    const emitters = [{ x: player.x, z: player.z, r: isNight ? 7.0 : 10.0 }];
+    for (const p of peers.values()) {
+      emitters.push({ x: p.x, z: p.z, r: isNight ? 7.0 : 10.0 });
+    }
+    for (const c of campfires) {
+      if (c.fuel > 2) emitters.push({ x: c.x, z: c.z, r: c.sight * Math.max(0.4, c.fuel / c.maxFuel) });
+    }
+    for (const s of structures) {
+      emitters.push({ x: s.x, z: s.z, r: s.sight });
+    }
+
+    for (const em of emitters) {
+      const minCx = Math.max(0, Math.floor((em.x - em.r + HALF_MAP) / CELL_SIZE));
+      const maxCx = Math.min(FOG_RES - 1, Math.floor((em.x + em.r + HALF_MAP) / CELL_SIZE));
+      const minCz = Math.max(0, Math.floor((em.z - em.r + HALF_MAP) / CELL_SIZE));
+      const maxCz = Math.min(FOG_RES - 1, Math.floor((em.z + em.r + HALF_MAP) / CELL_SIZE));
+
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const wz = (cz + 0.5) * CELL_SIZE - HALF_MAP;
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const wx = (cx + 0.5) * CELL_SIZE - HALF_MAP;
+          if (Math.hypot(wx - em.x, wz - em.z) <= em.r) fogGrid[cz * FOG_RES + cx] = 2;
+        }
+      }
+    }
+
+    const colAttr = groundGeo.attributes.color;
+    const stride = FOG_RES + 1;
+    const dayMult = isNight ? 0.48 : 1.0;
+
+    for (let vz = 0; vz <= FOG_RES; vz++) {
+      const cz = Math.min(FOG_RES - 1, vz);
+      for (let vx = 0; vx <= FOG_RES; vx++) {
+        const cx = Math.min(FOG_RES - 1, vx);
+        const cIdx = cz * FOG_RES + cx;
+        const state = fogGrid[cIdx];
+        const tType = terrainGrid[cIdx];
+        const idx = (vz * stride + vx) * 3;
+
+        if (state === 0) {
+          colAttr.array[idx] = 0.015; colAttr.array[idx + 1] = 0.02; colAttr.array[idx + 2] = 0.04;
+        } else {
+          let r = 0.90, g = 0.94, b = 1.00;
+          if (tType === 1) { r = 0.22; g = 0.25; b = 0.32; } // Dark rocky cliff
+          else if (tType === 2) { r = 0.06; g = 0.45; b = 0.88; } // Vivid deep water
+          else if (tType === 3) { r = 0.68; g = 0.40; b = 0.15; } // Warm wooden bridge
+
+          const fogMult = state === 1 ? 0.32 : 1.0;
+          colAttr.array[idx] = r * dayMult * fogMult;
+          colAttr.array[idx + 1] = g * dayMult * fogMult;
+          colAttr.array[idx + 2] = b * dayMult * fogMult;
+        }
+      }
+    }
+    colAttr.needsUpdate = true;
+
+    for (const tp of terrainProps) tp.mesh.visible = getFogStateAt(tp.x, tp.z) >= 1;
+    for (const r of resources) r.mesh.visible = getFogStateAt(r.x, r.z) >= 1;
+    for (const gi of groundItems) gi.mesh.visible = getFogStateAt(gi.x, gi.z) >= 1;
+    for (const b of beasts) b.mesh.visible = getFogStateAt(b.x, b.z) === 2;
+  }
+
+  function drawMinimap() {
+    const mc = document.getElementById('minimapCanvas');
+    const mctx = mc.getContext('2d');
+    const scale = 128 / FOG_RES;
+
+    for (let cz = 0; cz < FOG_RES; cz++) {
+      for (let cx = 0; cx < FOG_RES; cx++) {
+        const cIdx = cz * FOG_RES + cx;
+        const st = fogGrid[cIdx];
+        const tt = terrainGrid[cIdx];
+        if (st === 0) {
+          mctx.fillStyle = '#03050a';
+        } else {
+          let base = '#64748b';
+          if (tt === 1) base = '#334155';
+          else if (tt === 2) base = '#0284c7';
+          else if (tt === 3) base = '#92400e';
+          mctx.globalAlpha = st === 1 ? 0.38 : 1.0;
+          mctx.fillStyle = base;
+        }
+        mctx.fillRect(cx * scale, cz * scale, Math.ceil(scale), Math.ceil(scale));
+        mctx.globalAlpha = 1.0;
+      }
+    }
+
+    const toMini = v => ((v + HALF_MAP) / MAP_SIZE) * 128;
+    mctx.fillStyle = '#f97316';
+    for (const c of campfires) mctx.fillRect(toMini(c.x) - 2, toMini(c.z) - 2, 4, 4);
+    mctx.fillStyle = '#38bdf8';
+    for (const s of structures) mctx.fillRect(toMini(s.x) - 1.5, toMini(s.z) - 1.5, 3, 3);
+    for (const b of beasts) {
+      if (b.mesh.visible) {
+        mctx.fillStyle = b.passive ? '#fde047' : '#ef4444';
+        mctx.fillRect(toMini(b.x) - 1.5, toMini(b.z) - 1.5, 3, 3);
+      }
+    }
+    mctx.fillStyle = '#4ade80';
+    mctx.beginPath(); mctx.arc(toMini(player.x), toMini(player.z), 3, 0, Math.PI * 2); mctx.fill();
+  }
+
+  // --- 13. MAIN LOOP ---
+  function launchGameSession(asHostStarter = true) {
+    myNick = document.getElementById('inpNick').value.trim() || '생존자';
+    document.getElementById('startOverlay').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    if (asHostStarter) pickRandomStartLocation();
+    initWorld(false);
+    running = true;
+    lastTime = performance.now();
+    openDifficultyVote();
+    requestAnimationFrame(loop);
+  }
+
+  function runLobbyCountdown(asHostInitiator = true) {
+    if (startCountdownTimer) return;
+    gameStartedFlag = true;
+    document.getElementById('btnStart').disabled = true;
+    const cdBox = document.getElementById('lobbyCountdownBox');
+    cdBox.classList.remove('hidden');
+
+    let sec = 3;
+    cdBox.textContent = `⏳ 게임 시작까지 ${sec}초...`;
+
+    startCountdownTimer = setInterval(() => {
+      sec--;
+      if (sec > 0) {
+        cdBox.textContent = `⏳ 게임 시작까지 ${sec}초...`;
+      } else {
+        clearInterval(startCountdownTimer);
+        startCountdownTimer = null;
+        cdBox.classList.add('hidden');
+        if (asHostInitiator && inRoom) {
+          broadcastNet({ type: 'start_game', spawnX: spawnBaseX, spawnZ: spawnBaseZ });
+        }
+        launchGameSession(false);
+      }
+    }, 1000);
+  }
+
+  document.getElementById('btnStart').addEventListener('click', () => {
+    if (!isHost) { showToast('방장만 게임을 시작할 수 있습니다!'); return; }
+    pickRandomStartLocation();
+    if (inRoom) {
+      broadcastNet({ type: 'countdown_start', spawnX: spawnBaseX, spawnZ: spawnBaseZ });
+    }
+    runLobbyCountdown(true);
+  });
+
+  let lastTime = performance.now();
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    update(dt);
+    updateFogOfWar();
+    drawMinimap();
+    renderer.render(scene, camera);
+    renderWorldLabels();
+    updateHUD();
+
+    requestAnimationFrame(loop);
+  }
+
+  let netSyncTimer = 0;
+  function update(dt) {
+    // Handle In-Game Difficulty Vote Countdown
+    if (voteActive) {
+      voteTimeLeft -= dt;
+      document.getElementById('voteTimer').textContent = Math.max(0, Math.ceil(voteTimeLeft));
+      if (voteTimeLeft <= 0 && isHost) {
+        finalizeDifficultyVote(computeWinningDifficulty(), true);
+      }
+      return; // Pause survival timers while players vote on difficulty
+    }
+
+    // Broadcast player position & state to peers
+    if (inRoom) {
+      netSyncTimer -= dt;
+      if (netSyncTimer <= 0) {
+        netSyncTimer = 0.08;
+        broadcastNet({
+          type: 'state', isHost,
+          x: player.x, z: player.z, yaw: player.yaw,
+          hp: player.hp, maxHp: player.maxHp
+        });
+      }
+    }
+
+    phaseTimer -= dt;
+    if (phaseTimer <= 0) {
+      if (!isNight) {
+        isNight = true;
+        phaseTimer = NIGHT_LEN;
+        nightWaveSpawned = 0;
+        nightSpawnTimer = 1.5;
+        showToast(`🌙 ${day}일차 밤입니다! 협곡 길목을 막은 성벽 뒤에서 야수들을 막아내세요.`);
+      } else {
+        isNight = false;
+        day++;
+        phaseTimer = DAY_LEN;
+        if (resources.length < 85) {
+          for (let i = 0; i < 14; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const dist = 16 + Math.random() * 46;
+            const rx = (Math.random() - 0.5) * 160, rz = (Math.random() - 0.5) * 160;
+            if (getTerrainAt(rx, rz) === 0) {
+              if (i % 4 === 0) resources.push(createPineTree(rx, rz));
+              else if (i % 4 === 1) resources.push(createRock(rx, rz));
+              else if (i % 4 === 2) resources.push(createCrystalNode(rx, rz));
+              else resources.push(createBerryBush(rx, rz));
+            }
+          }
+        }
+        if (beasts.filter(b => b.passive).length < 8) {
+          for (let i = 0; i < 3; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const rx = Math.cos(a) * (15 + Math.random() * 30), rz = Math.sin(a) * (15 + Math.random() * 30);
+            if (canWalkAt(rx, rz)) spawnBeast(rx, rz, i % 2 === 0 ? 'rabbit' : 'stag', false);
+          }
+        }
+        showToast(day === TARGET_DAYS
+          ? `📡 ${TARGET_DAYS}일차 아침! STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
+          : `☀️ DAY ${day} 아침이 밝았습니다!`);
+      }
+    }
+
+    if (isNight) {
+      const maxNightBeasts = Math.max(2, 4 + day * 2 + diffCfg.nightCountBonus);
+      if (nightWaveSpawned < maxNightBeasts) {
+        nightSpawnTimer -= dt;
+        if (nightSpawnTimer <= 0) {
+          spawnNightRaider();
+          nightWaveSpawned++;
+          nightSpawnTimer = 6.2;
+        }
+      }
+    }
+
+    // Animate Ground Dropped Items (Gentle Bobbing & Rotation)
+    for (const gi of groundItems) {
+      gi.phase += dt * 3.5;
+      gi.mesh.position.y = 0.38 + Math.sin(gi.phase) * 0.1;
+      gi.mesh.children[0].rotation.y += dt * 2.0;
+    }
+
+    // Automatic Resource Production Buildings
+    for (const s of structures) {
+      if (s.id === 'lumber_mill') {
+        s.prodTimer += dt;
+        if (s.prodTimer >= 12) {
+          s.prodTimer = 0;
+          giveOrDropItem('wood', 3, s.x, s.z + 1.5);
+          giveOrDropItem('plank', 1, s.x, s.z + 1.5);
+        }
+      } else if (s.id === 'greenhouse') {
+        s.prodTimer += dt;
+        if (s.prodTimer >= 14) {
+          s.prodTimer = 0;
+          giveOrDropItem('cookedMeat', 2, s.x, s.z + 1.5);
+        }
+      }
+    }
+
+    // Campfire Fuel
+    let maxWarmth = 0;
+    for (const c of campfires) {
+      c.fuel = Math.max(0, c.fuel - (c.isMain ? 0.30 : 0.48) * diffCfg.fuelMult * dt);
+      const ratio = c.fuel / c.maxFuel;
+      const flicker = 0.9 + Math.sin(performance.now() * 0.02) * 0.12;
+      c.flame.scale.setScalar(Math.max(0.05, ratio * flicker));
+      c.light.intensity = (c.isMain ? 2.3 : 1.6) * ratio * flicker;
+
+      const dist = Math.hypot(player.x - c.x, player.z - c.z);
+      const heatRadius = (c.isMain ? 8.0 : 5.8) * Math.max(0.25, ratio);
+      if (dist < heatRadius && ratio > 0.05) {
+        maxWarmth = Math.max(maxWarmth, 1 - dist / heatRadius);
+      }
+    }
+
+    // Survival Gauges
+    const warmRegen = player.relic ? (player.relic.warmBonus || 0) : 0;
+    if (maxWarmth > 0) {
+      player.temp = Math.min(100, player.temp + (10 + maxWarmth * 16 + warmRegen) * dt);
+    } else {
+      const drain = (isNight ? 1.9 : 0.85) * diffCfg.coldMult * player.armor.coldResist;
+      player.temp = Math.max(0, Math.min(100, player.temp + (warmRegen - drain) * dt));
+    }
+    player.hunger = Math.max(0, player.hunger - 0.45 * diffCfg.hungerMult * dt);
+    if (player.temp <= 0) player.hp -= 3.5 * dt;
+    if (player.hunger <= 0) player.hp -= 2.2 * dt;
+
+    // Red Flashing Screen Danger Warning when Cold or Hungry!
+    const lowTemp = player.temp <= 28;
+    const lowHunger = player.hunger <= 25;
+    const dangerOverlay = document.getElementById('dangerOverlay');
+    const dangerBanner = document.getElementById('dangerBanner');
+    if (lowTemp || lowHunger) {
+      const pulse = 0.35 + Math.abs(Math.sin(performance.now() * 0.007)) * 0.65;
+      dangerOverlay.style.opacity = pulse.toFixed(2);
+      dangerBanner.style.display = 'block';
+      if (lowTemp && lowHunger) dangerBanner.textContent = '⚠️ 극한 위험! 저체온증 + 극심한 허기! 모닥불과 식량이 시급합니다!';
+      else if (lowTemp) dangerBanner.textContent = '🥶 저체온증 위험! 모닥불 곁으로 이동하거나 온기 비약을 마시세요!';
+      else dangerBanner.textContent = '🍖 아사 위험! [1] 키를 눌러 식량을 즉시 섭취하세요!';
+    } else {
+      dangerOverlay.style.opacity = '0';
+      dangerBanner.style.display = 'none';
+    }
+
+    // Player Movement
+    let mx = 0, mz = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+    const len = Math.hypot(mx, mz);
+    if (len > 0.01) {
+      const tType = getTerrainAt(player.x, player.z);
+      const bridgeMult = tType === 3 ? 1.18 : 1.0;
+      const relicSpd = player.relic ? (player.relic.spdMult || 1) : 1;
+      const spd = 6.4 * relicSpd * bridgeMult * (player.temp < 25 ? 0.78 : 1);
+      const vx = (mx / len) * spd * dt;
+      const vz = (mz / len) * spd * dt;
+
+      if (canWalkAt(player.x + vx, player.z)) player.x += vx;
+      if (canWalkAt(player.x, player.z + vz)) player.z += vz;
+      player.yaw = Math.atan2(vx, vz);
+      playerGroup.position.y = (tType === 3 ? 0.14 : 0) + Math.abs(Math.sin(performance.now() * 0.013)) * 0.13;
+    } else {
+      const tType = getTerrainAt(player.x, player.z);
+      playerGroup.position.y = tType === 3 ? 0.14 : 0;
+    }
+
+    playerGroup.position.x = player.x;
+    playerGroup.position.z = player.z;
+    playerGroup.rotation.y = player.yaw;
+
+    if (player.swingTimer > 0) {
+      player.swingTimer -= dt;
+      weaponPivot.rotation.x = Math.sin((1 - player.swingTimer / 0.26) * Math.PI) * 1.4;
+    } else {
+      weaponPivot.rotation.x = 0;
+    }
+
+    camera.position.lerp(new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z), dt * 6);
+    camera.lookAt(player.x, 0.8, player.z);
+
+    // Defensive Towers Auto-Fire (Drops loot on ground upon kill!)
+    for (const s of structures) {
+      if (!['watchtower', 'flame_tower', 'ballista_tower', 'tesla_tower'].includes(s.id)) continue;
+      s.cd -= dt;
+      const cfg = {
+        watchtower:     { range: 14, cd: 0.90, dmg: 32,  col: 0x38bdf8, splash: 0,   slow: 0 },
+        flame_tower:    { range: 11, cd: 1.15, dmg: 44,  col: 0xf97316, splash: 3.2, slow: 0 },
+        ballista_tower: { range: 19, cd: 0.80, dmg: 78,  col: 0xc084fc, splash: 0,   slow: 0 },
+        tesla_tower:    { range: 18, cd: 0.75, dmg: 110, col: 0x7dd3fc, splash: 3.8, slow: 2.5 }
+      }[s.id];
+
+      if (s.cd <= 0 && beasts.length > 0) {
+        let near = null, nd = cfg.range;
+        for (const b of beasts) {
+          if (b.passive) continue;
+          const d = Math.hypot(b.x - s.x, b.z - s.z);
+          if (d < nd) { nd = d; near = b; }
+        }
+        if (near) {
+          s.cd = cfg.cd;
+          const bolt = new THREE.Mesh(
+            new THREE.SphereGeometry(cfg.splash > 0 ? 0.28 : 0.16, 6, 6),
+            new THREE.MeshBasicMaterial({ color: cfg.col })
+          );
+          bolt.position.set(s.x, 3.2, s.z);
+          scene.add(bolt);
+          projectiles.push({ mesh: bolt, target: near, spd: 26, dmg: cfg.dmg, splash: cfg.splash, slow: cfg.slow });
+        }
+      }
+    }
+
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      if (!beasts.includes(p.target)) {
+        scene.remove(p.mesh); projectiles.splice(i, 1); continue;
+      }
+      const dx = p.target.x - p.mesh.position.x;
+      const dz = p.target.z - p.mesh.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.7) {
+        const hitList = p.splash > 0
+          ? beasts.filter(b => !b.passive && Math.hypot(b.x - p.target.x, b.z - p.target.z) <= p.splash)
+          : [p.target];
+        for (const targetBeast of hitList) {
+          targetBeast.hp -= p.dmg;
+          if (p.slow > 0) targetBeast.slowTimer = p.slow;
+          if (targetBeast.hp <= 0 && beasts.includes(targetBeast)) {
+            scene.remove(targetBeast.mesh);
+            beasts.splice(beasts.indexOf(targetBeast), 1);
+            spawnGroundDrop('rawMeat', targetBeast.meat, targetBeast.x, targetBeast.z);
+            if (Math.random() < targetBeast.leatherChance) {
+              spawnGroundDrop('leather', targetBeast.leatherQty, targetBeast.x, targetBeast.z);
+            }
+            player.kills++;
+          }
+        }
+        scene.remove(p.mesh); projectiles.splice(i, 1);
+      } else {
+        p.mesh.position.x += (dx / d) * p.spd * dt;
+        p.mesh.position.z += (dz / d) * p.spd * dt;
+        p.mesh.position.y += (0.6 - p.mesh.position.y) * 4 * dt;
+      }
+    }
+
+    // Beasts AI
+    for (let i = beasts.length - 1; i >= 0; i--) {
+      const b = beasts[i];
+      if (b.slowTimer > 0) b.slowTimer -= dt;
+      if (b.fleeTimer > 0) b.fleeTimer -= dt;
+      const distP = Math.hypot(player.x - b.x, player.z - b.z);
+
+      if (b.passive) {
+        if (distP < 4.2 || b.fleeTimer > 0) {
+          const fleeAng = Math.atan2(b.x - player.x, b.z - player.z);
+          b.mesh.rotation.y = fleeAng;
+          const vx = Math.sin(fleeAng) * b.spd * dt;
+          const vz = Math.cos(fleeAng) * b.spd * dt;
+          if (canWalkAt(b.x + vx, b.z)) b.x += vx;
+          if (canWalkAt(b.x, b.z + vz)) b.z += vz;
+          b.mesh.position.set(b.x, Math.abs(Math.sin(performance.now() * 0.02 + i)) * 0.22, b.z);
+        }
+        continue;
+      }
+
+      if (!b.aggressiveNight && !isNight && distP > 10) continue;
+
+      const distFromCenter = Math.hypot(b.x, b.z);
+      let goalX = player.x, goalZ = player.z;
+      if (distFromCenter > 22.5 && Math.hypot(player.x, player.z) < 22.0) {
+        const passes = [
+          { x: 0, z: -23.5 }, { x: 0, z: 23.5 }, { x: -23.5, z: 0 }, { x: 23.5, z: 0 }
+        ];
+        let bestPass = passes[0], bestD = 999;
+        for (const ps of passes) {
+          const d = Math.hypot(ps.x - b.x, ps.z - b.z);
+          if (d < bestD) { bestD = d; bestPass = ps; }
+        }
+        goalX = bestPass.x; goalZ = bestPass.z;
+      }
+
+      const ang = Math.atan2(goalX - b.x, goalZ - b.z);
+      b.mesh.rotation.y = ang;
+      b.mesh.position.y = Math.abs(Math.sin(performance.now() * 0.015 + i)) * 0.14;
+
+      let blockingStruct = null;
+      for (const st of structures) {
+        const blockDist = st.isBlocker ? 1.85 : 1.45;
+        if (Math.hypot(st.x - b.x, st.z - b.z) < blockDist) { blockingStruct = st; break; }
+      }
+
+      const spdMult = b.slowTimer > 0 ? 0.5 : 1.0;
+
+      if (blockingStruct) {
+        b.atkCd -= dt;
+        if (b.atkCd <= 0) {
+          b.atkCd = 0.95;
+          blockingStruct.hp -= b.dmg;
+          if (blockingStruct.hp <= 0) {
+            scene.remove(blockingStruct.mesh);
+            structures.splice(structures.indexOf(blockingStruct), 1);
+            showToast(`⚠️ [${blockingStruct.name}] 건물이 파괴되었습니다!`);
+          }
+        }
+      } else if (distP > 1.5) {
+        const vx = Math.sin(ang) * b.spd * spdMult * dt;
+        const vz = Math.cos(ang) * b.spd * spdMult * dt;
+        if (canWalkAt(b.x + vx, b.z)) b.x += vx;
+        if (canWalkAt(b.x, b.z + vz)) b.z += vz;
+        b.mesh.position.x = b.x;
+        b.mesh.position.z = b.z;
+      } else {
+        b.atkCd -= dt;
+        if (b.atkCd <= 0) {
+          b.atkCd = 1.0;
+          player.hp -= b.dmg;
+        }
+      }
+    }
+
+    if (player.hp <= 0) {
+      running = false;
+      document.getElementById('endStats').textContent = `[${diffCfg.label}] 생존 일수: ${day}일차 / ${TARGET_DAYS}일 | 처치한 야수: ${player.kills}마리`;
+      document.getElementById('endOverlay').classList.remove('hidden');
+    }
+  }
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  const projVec = new THREE.Vector3();
+  function toScreenPos(wx, wy, wz) {
+    projVec.set(wx, wy, wz);
+    projVec.project(camera);
+    if (projVec.z > 1) return null;
+    return {
+      x: (projVec.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-projVec.y * 0.5 + 0.5) * window.innerHeight
+    };
+  }
+
+  function renderWorldLabels() {
+    const layer = document.getElementById('worldLabels');
+    if (!layer) return;
+    let html = '';
+
+    // 1. Ground Dropped Items small labels
+    for (const gi of groundItems) {
+      if (!gi.mesh.visible) continue;
+      const pos = toScreenPos(gi.x, gi.mesh.position.y + 0.55, gi.z);
+      if (!pos || pos.x < -40 || pos.x > window.innerWidth + 40 || pos.y < -20 || pos.y > window.innerHeight + 20) continue;
+      const meta = ITEM_META[gi.id];
+      html += `<div class="drop-tag" style="left:${pos.x.toFixed(1)}px;top:${pos.y.toFixed(1)}px;">${meta.icon} ${meta.name} x${gi.qty}</div>`;
+    }
+
+    // 2. Remote Co-op Teammates Labels & HP Bars
+    for (const p of peers.values()) {
+      if (!p.mesh || !p.mesh.visible) continue;
+      const rPos = toScreenPos(p.x, 2.35, p.z);
+      if (rPos) {
+        const pct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
+        html += `<div class="drop-tag" style="left:${rPos.x.toFixed(1)}px;top:${(rPos.y - 7).toFixed(1)}px;border-color:#38bdf8;color:#bae6fd;">${p.nick}</div>`;
+        html += `<div class="hp-float" style="left:${rPos.x.toFixed(1)}px;top:${rPos.y.toFixed(1)}px;">
+          <div class="hp-float-fill" style="width:${pct}%;background:#38bdf8;"></div>
+        </div>`;
+      }
+    }
+
+    // 2b. Local Player Small Overhead HP Bar
+    const pPos = toScreenPos(player.x, 2.25, player.z);
+    if (pPos) {
+      const pct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+      html += `<div class="hp-float" style="left:${pPos.x.toFixed(1)}px;top:${pPos.y.toFixed(1)}px;">
+        <div class="hp-float-fill" style="width:${pct}%;background:#4ade80;"></div>
+      </div>`;
+    }
+
+    // 3. Beasts & Wildlife Small Overhead HP Bars
+    for (const b of beasts) {
+      if (!b.mesh.visible) continue;
+      const hOffset = b.kind === 'bear' ? 2.1 : (b.kind === 'stag' ? 1.85 : 1.45);
+      const bPos = toScreenPos(b.x, hOffset, b.z);
+      if (!bPos || bPos.x < -40 || bPos.x > window.innerWidth + 40 || bPos.y < -20 || bPos.y > window.innerHeight + 20) continue;
+      const pct = Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100));
+      const barCol = b.passive ? '#facc15' : '#ef4444';
+      html += `<div class="hp-float" style="left:${bPos.x.toFixed(1)}px;top:${bPos.y.toFixed(1)}px;">
+        <div class="hp-float-fill" style="width:${pct}%;background:${barCol};"></div>
+      </div>`;
+    }
+
+    // 4. Player Buildings & Walls Small Overhead HP Bars
+    for (const s of structures) {
+      if (getFogStateAt(s.x, s.z) < 1) continue;
+      const hOffset = s.id === 'rescue_beacon' ? 6.2 : (s.id.includes('tower') ? 4.3 : 2.6);
+      const sPos = toScreenPos(s.x, hOffset, s.z);
+      if (!sPos || sPos.x < -40 || sPos.x > window.innerWidth + 40 || sPos.y < -20 || sPos.y > window.innerHeight + 20) continue;
+      const pct = Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100));
+      html += `<div class="hp-float" style="left:${sPos.x.toFixed(1)}px;top:${sPos.y.toFixed(1)}px;">
+        <div class="hp-float-fill" style="width:${pct}%;background:#38bdf8;"></div>
+      </div>`;
+    }
+
+    layer.innerHTML = html;
+  }
+
+  function updateHUD() {
+    document.getElementById('barHp').style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+    document.getElementById('txtHp').textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+
+    document.getElementById('barTemp').style.width = `${Math.max(0, player.temp)}%`;
+    const celsius = (26.5 + (player.temp / 100) * 10.0).toFixed(1);
+    document.getElementById('txtTemp').textContent = `${celsius}°`;
+
+    document.getElementById('barHunger').style.width = `${Math.max(0, player.hunger)}%`;
+    document.getElementById('txtHunger').textContent = Math.ceil(player.hunger);
+
+    document.getElementById('eqWep').textContent = `🪓 ${player.weapon.name}`;
+    document.getElementById('eqArm').textContent = `🧥 ${player.armor.name}`;
+    document.getElementById('eqBag').textContent = `🎒 ${player.bagName} (${player.bagSlots}칸)`;
+    document.getElementById('eqAcc').textContent = player.relic ? `${player.relic.icon} ${player.relic.name}` : `💍 장신구 없음`;
+
+    // Check nearby ground drop for Pickup Button highlight
+    let nearDrop = null, bestD = 3.2;
+    for (const gi of groundItems) {
+      const d = Math.hypot(gi.x - player.x, gi.z - player.z);
+      if (d < bestD) { bestD = d; nearDrop = gi; }
+    }
+    const pickBtn = document.getElementById('btnPickup');
+    const pickSub = document.getElementById('lblPickupSub');
+    if (nearDrop) {
+      pickBtn.classList.add('has-loot');
+      pickSub.textContent = `[E] ${ITEM_META[nearDrop.id].name} x${nearDrop.qty}`;
+    } else {
+      pickBtn.classList.remove('has-loot');
+      pickSub.textContent = `[E] 주변 없음`;
+    }
+
+    const totalLen = isNight ? NIGHT_LEN : DAY_LEN;
+    document.getElementById('txtDayPhase').textContent = isNight
+      ? `NIGHT ${day}/${TARGET_DAYS} · 습격 [${diffCfg.label}]`
+      : `DAY ${day}/${TARGET_DAYS} · 낮 [${diffCfg.label}]`;
+    document.getElementById('txtDayPhase').style.color = isNight ? '#fb923c' : '#38bdf8';
+    document.getElementById('txtPhaseSub').textContent = isNight
+      ? `동틀 때까지 ${formatTime(phaseTimer)} 남음`
+      : `밤까지 ${formatTime(phaseTimer)} 남음`;
+    document.getElementById('barTime').style.width = `${((totalLen - phaseTimer) / totalLen) * 100}%`;
+
+    const nextGoal = !hasBuilding('workbench') ? 'STEP 1 [목공 작업대] 건설'
+      : !hasBuilding('smeltery') ? 'STEP 2 [석재 제련소] 건설'
+      : !hasBuilding('forge') ? 'STEP 3 [강철 대장간] 건설'
+      : !hasBuilding('arcane_lab') ? 'STEP 4 [고대 마력 공방] 건설'
+      : 'STEP 5 [구조 신호탄 탑] 건설 (10일차)';
+    document.getElementById('txtNextStep').textContent = `다음 목표: ${nextGoal}`;
+  }
+})();
+</script>
+</body>
+</html>
