@@ -559,16 +559,21 @@
       flex-wrap: nowrap; align-items: flex-start; gap: 4px;
     }
     .panel {
-      padding: 4px 7px; border-radius: 10px;
+      padding: 4px 6px; border-radius: 9px;
     }
-    .hud-top > .panel:first-child {
-      max-width: 225px;
+    #statusPanel {
+      max-width: 196px;
     }
-    .gauge-row { font-size: 0.64rem; gap: 4px; margin-bottom: 2px; }
-    .gauge-label { width: 38px; }
-    .bar-bg { width: 64px; height: 6px; }
-    .equip-slots { margin-top: 3px; padding-top: 3px; gap: 3px; font-size: 0.58rem; }
-    .eq-pill { padding: 1px 4px; }
+    .gauge-row { font-size: 0.60rem; gap: 3px; margin-bottom: 2px; }
+    .gauge-label { width: 35px; }
+    .bar-bg { width: 56px; height: 5px; }
+    .equip-slots {
+      margin-top: 3px; padding-top: 3px; gap: 2px; font-size: 0.54rem;
+      display: grid; grid-template-columns: 1fr 1fr;
+    }
+    .eq-pill {
+      padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
 
     .day-box { min-width: 145px; padding: 5px 7px; }
     .day-title { font-size: 0.74rem; }
@@ -593,8 +598,8 @@
     /* Compact Joystick, Right Action Pad & Minimap positioned cleanly */
     #mobileJoystick {
       display: block !important;
-      width: 86px; height: 86px;
-      bottom: 54px; left: 12px;
+      width: 82px; height: 82px;
+      bottom: 50px; left: 10px;
     }
     #mobileActionPad {
       position: fixed; bottom: 54px; right: 12px;
@@ -639,8 +644,8 @@
 
   #joystickKnob { width: 36px; height: 36px; }
     #minimapWrap {
-      top: 82px; left: 6px; bottom: auto; right: auto;
-      width: 62px; height: 62px; border-radius: 10px;
+      top: 96px; left: 6px; bottom: auto; right: auto;
+      width: 56px; height: 56px; border-radius: 9px;
       z-index: 22;
     }
 
@@ -866,7 +871,7 @@
 <div id="hud" class="hidden">
   <div class="hud-top">
     <!-- Left: Survival Gauges & Equipment -->
-    <div class="panel">
+    <div class="panel" id="statusPanel">
       <div class="gauge-row">
         <span class="gauge-label" style="color:#4ade80;">❤️ 체력</span>
         <div class="bar-bg"><div id="barHp" class="bar-fill fill-hp" style="width:100%"></div></div>
@@ -4291,6 +4296,20 @@
       : !hasBuilding('arcane_lab') ? 'STEP 4 [고대 마력 공방] 건설'
       : 'STEP 5 [구조 신호탄 탑] 건설 (10일차)';
     document.getElementById('txtNextStep').textContent = `다음 목표: ${nextGoal}`;
+
+    // Keep mobile minimap neatly anchored 4px below the left status panel with zero overlap
+    const mm = document.getElementById('minimapWrap');
+    const sp = document.getElementById('statusPanel');
+    if (mm && sp && (window.innerWidth <= 960 || window.innerHeight <= 540 || matchMedia('(pointer: coarse)').matches)) {
+      const spRect = sp.getBoundingClientRect();
+      if (spRect.bottom > 0) {
+        mm.style.top = `${Math.round(spRect.bottom + 4)}px`;
+        mm.style.left = `${Math.round(spRect.left)}px`;
+      }
+    } else if (mm) {
+      mm.style.top = '';
+      mm.style.left = '';
+    }
   }
 })();
 </script>
