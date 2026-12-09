@@ -488,6 +488,45 @@
     z-index: 28; pointer-events: auto; touch-action: none;
     display: none;
   }
+  /* Right-Side Mobile Thumb Action Buttons (Attack/Gather & Pickup) */
+  #mobileActionPad {
+    position: fixed; bottom: 56px; right: 14px;
+    display: none; flex-direction: column; gap: 10px; align-items: flex-end;
+    z-index: 28; pointer-events: auto; touch-action: manipulation;
+  }
+  .mob-act-btn {
+    border-radius: 50%;
+    border: 2px solid #38bdf8;
+    background: rgba(13, 21, 38, 0.86);
+    color: #f8fafc;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+    cursor: pointer; touch-action: manipulation;
+    transition: transform 0.08s, border-color 0.15s, background 0.15s;
+  }
+  .mob-act-btn:active { transform: scale(0.91); }
+  .mob-act-btn.primary {
+    width: 72px; height: 72px;
+    border-color: #fb923c;
+    background: linear-gradient(145deg, rgba(234, 88, 12, 0.85), rgba(154, 52, 18, 0.9));
+  }
+  .mob-act-btn.primary strong { font-size: 1.35rem; line-height: 1; }
+  .mob-act-btn.primary span { font-size: 0.64rem; font-weight: 900; margin-top: 2px; color: #ffedd5; }
+
+  .mob-act-btn.secondary {
+    width: 56px; height: 56px;
+    border-color: #38bdf8;
+    background: rgba(15, 23, 42, 0.88);
+  }
+  .mob-act-btn.secondary strong { font-size: 1.15rem; line-height: 1; }
+  .mob-act-btn.secondary span { font-size: 0.58rem; font-weight: 800; margin-top: 1px; color: #bae6fd; }
+  .mob-act-btn.secondary.has-loot {
+    border-color: #fde047;
+    background: linear-gradient(145deg, #0284c7, #0ea5e9);
+    animation: pulseLoot 1s infinite;
+  }
+  .mob-act-btn.secondary.has-loot span { color: #fff; }
+
   #joystickKnob {
     position: absolute; top: 50%; left: 50%;
     width: 44px; height: 44px; border-radius: 50%;
@@ -548,13 +587,58 @@
     .slot-drop-mini { font-size: 0.48rem; padding: 0 2px; }
     .inv-drop-zone { display: none; }
 
-    /* Compact Joystick & Minimap positioned cleanly */
+    /* Compact Joystick, Right Action Pad & Minimap positioned cleanly */
     #mobileJoystick {
       display: block;
       width: 88px; height: 88px;
       bottom: 58px; left: 14px;
     }
-    #joystickKnob { width: 36px; height: 36px; }
+    #mobileActionPad {
+      display: flex;
+    }
+    #btnAction, #btnPickup {
+      display: none;
+    }
+    /* Right-Side Mobile Thumb Action Buttons (Attack/Gather & Pickup) */
+  #mobileActionPad {
+    position: fixed; bottom: 56px; right: 14px;
+    display: none; flex-direction: column; gap: 10px; align-items: flex-end;
+    z-index: 28; pointer-events: auto; touch-action: manipulation;
+  }
+  .mob-act-btn {
+    border-radius: 50%;
+    border: 2px solid #38bdf8;
+    background: rgba(13, 21, 38, 0.86);
+    color: #f8fafc;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+    cursor: pointer; touch-action: manipulation;
+    transition: transform 0.08s, border-color 0.15s, background 0.15s;
+  }
+  .mob-act-btn:active { transform: scale(0.91); }
+  .mob-act-btn.primary {
+    width: 72px; height: 72px;
+    border-color: #fb923c;
+    background: linear-gradient(145deg, rgba(234, 88, 12, 0.85), rgba(154, 52, 18, 0.9));
+  }
+  .mob-act-btn.primary strong { font-size: 1.35rem; line-height: 1; }
+  .mob-act-btn.primary span { font-size: 0.64rem; font-weight: 900; margin-top: 2px; color: #ffedd5; }
+
+  .mob-act-btn.secondary {
+    width: 56px; height: 56px;
+    border-color: #38bdf8;
+    background: rgba(15, 23, 42, 0.88);
+  }
+  .mob-act-btn.secondary strong { font-size: 1.15rem; line-height: 1; }
+  .mob-act-btn.secondary span { font-size: 0.58rem; font-weight: 800; margin-top: 1px; color: #bae6fd; }
+  .mob-act-btn.secondary.has-loot {
+    border-color: #fde047;
+    background: linear-gradient(145deg, #0284c7, #0ea5e9);
+    animation: pulseLoot 1s infinite;
+  }
+  .mob-act-btn.secondary.has-loot span { color: #fff; }
+
+  #joystickKnob { width: 36px; height: 36px; }
     #minimapWrap {
       top: 96px; left: 6px; bottom: auto;
       width: 68px; height: 68px; border-radius: 8px;
@@ -802,8 +886,18 @@
     </div>
   </div>
 
-  <!-- MOBILE VIRTUAL JOYSTICK -->
+  <!-- MOBILE VIRTUAL JOYSTICK (LEFT) & THUMB ACTION PAD (RIGHT) -->
   <div id="mobileJoystick"><div id="joystickKnob"></div></div>
+  <div id="mobileActionPad">
+    <button class="mob-act-btn secondary" id="btnMobPickup" type="button">
+      <strong>🤲</strong>
+      <span id="lblMobPickup">줍기</span>
+    </button>
+    <button class="mob-act-btn primary" id="btnMobAction" type="button">
+      <strong>🪓</strong>
+      <span>공격·채집</span>
+    </button>
+  </div>
 
   <!-- MINIMAP -->
   <div id="minimapWrap">
@@ -2908,6 +3002,13 @@
 
   document.getElementById('btnAction').addEventListener('click', doAction);
   document.getElementById('btnPickup').addEventListener('click', pickupNearestGroundItem);
+
+  const mobActBtn = document.getElementById('btnMobAction');
+  const mobPickBtn = document.getElementById('btnMobPickup');
+  mobActBtn.addEventListener('touchstart', e => { e.preventDefault(); doAction(); }, { passive: false });
+  mobActBtn.addEventListener('click', e => { if (e.detail > 0) doAction(); });
+  mobPickBtn.addEventListener('touchstart', e => { e.preventDefault(); pickupNearestGroundItem(); }, { passive: false });
+  mobPickBtn.addEventListener('click', e => { if (e.detail > 0) pickupNearestGroundItem(); });
   document.getElementById('btnEat').addEventListener('click', eatFood);
   document.getElementById('btnStoke').addEventListener('click', stokeAndCook);
 
@@ -3685,12 +3786,18 @@
     }
     const pickBtn = document.getElementById('btnPickup');
     const pickSub = document.getElementById('lblPickupSub');
+    const mobPickBtnEl = document.getElementById('btnMobPickup');
+    const mobPickLblEl = document.getElementById('lblMobPickup');
     if (nearDrop) {
       pickBtn.classList.add('has-loot');
       pickSub.textContent = `[E] ${ITEM_META[nearDrop.id].name} x${nearDrop.qty}`;
+      if (mobPickBtnEl) mobPickBtnEl.classList.add('has-loot');
+      if (mobPickLblEl) mobPickLblEl.textContent = `줍기(${nearDrop.qty})`;
     } else {
       pickBtn.classList.remove('has-loot');
       pickSub.textContent = `[E] 주변 없음`;
+      if (mobPickBtnEl) mobPickBtnEl.classList.remove('has-loot');
+      if (mobPickLblEl) mobPickLblEl.textContent = `줍기`;
     }
 
     const totalLen = isNight ? NIGHT_LEN : DAY_LEN;
