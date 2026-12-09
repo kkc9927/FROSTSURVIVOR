@@ -762,7 +762,7 @@
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
       <div class="title" style="margin-bottom:0; text-align:left;">❄️ FROST SURVIVOR (혹한에서 살아남기)</div>
-      <button class="fs-btn" id="btnLobbyFullscreen">⛶ 전체화면</button>
+      <div style="display:flex; gap:5px; align-items:center;"><button class="fs-btn" id="btnLobbySound" style="background:linear-gradient(135deg,#059669,#0d9488); border-color:#6ee7b7;">🔊 사운드</button><button class="fs-btn" id="btnLobbyFullscreen">⛶ 전체화면</button></div>
     </div>
     <div id="inAppWarnBar" class="hidden">
       📱 <b>카카오톡/인앱 브라우저로 열렸습니다!</b> 상단·하단 바 없이 꽉 찬 전체화면으로 즐기려면 우측 하단 <b>[⋮] → [다른 브라우저로 열기 (Chrome/Safari)]</b> 후 <b>[⛶ 전체화면]</b>을 눌러주세요.
@@ -904,7 +904,7 @@
     <div class="panel day-box">
       <div style="display:flex; justify-content:center; align-items:center; gap:5px; flex-wrap:wrap;">
         <div class="day-title" id="txtDayPhase">DAY 1 / 10 · 낮 [NORMAL]</div>
-        <button class="fs-btn" id="btnHudFullscreen" style="padding:2px 6px; font-size:0.62rem;">⛶ 전체</button>
+        <button class="fs-btn" id="btnHudSound" style="padding:2px 6px; font-size:0.62rem; background:linear-gradient(135deg,#059669,#0d9488); border-color:#6ee7b7;">🔊</button><button class="fs-btn" id="btnHudFullscreen" style="padding:2px 6px; font-size:0.62rem;">⛶ 전체</button>
         <button class="fs-btn" id="btnHudExit" style="padding:2px 6px; font-size:0.62rem; background:linear-gradient(135deg,#dc2626,#991b1b); border-color:#fca5a5;">🚪 나가기</button>
       </div>
       <div class="day-sub" id="txtPhaseSub">밤까지 01:55 남음</div>
@@ -1030,6 +1030,416 @@
     location.reload();
   });
 
+
+
+  // --- PROCEDURAL WINTER SURVIVAL BGM & SFX ENGINE (WEB AUDIO API) ---
+  const SoundEngine = (() => {
+    let ctx = null;
+    let masterGain = null;
+    let bgmGain = null;
+    let sfxGain = null;
+    let muted = false;
+    let initialized = false;
+
+    let windFilter = null;
+    let windGain = null;
+    let fireCrackTimer = 0;
+    let bgmNoteTimer = 1.2;
+    let bgmStep = 0;
+    let heliRotorTimer = 0;
+
+    function init() {
+      if (initialized) {
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      ctx = new AudioCtx();
+
+      masterGain = ctx.createGain();
+      masterGain.gain.value = muted ? 0 : 0.72;
+      masterGain.connect(ctx.destination);
+
+      bgmGain = ctx.createGain();
+      bgmGain.gain.value = 0.42;
+      bgmGain.connect(masterGain);
+
+      sfxGain = ctx.createGain();
+      sfxGain.gain.value = 0.85;
+      sfxGain.connect(masterGain);
+
+      // Continuous Arctic Blizzard Wind Generator (Filtered Noise)
+      const bufSize = ctx.sampleRate * 3;
+      const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const out = noiseBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.950 * b2 + white * 0.048;
+        out[i] = (b0 + b1 + b2 + white * 0.02) * 1.4;
+      }
+      const windSrc = ctx.createBufferSource();
+      windSrc.buffer = noiseBuf;
+      windSrc.loop = true;
+
+      windFilter = ctx.createBiquadFilter();
+      windFilter.type = 'bandpass';
+      windFilter.frequency.value = 340;
+      windFilter.Q.value = 2.6;
+
+      windGain = ctx.createGain();
+      windGain.gain.value = 0.14;
+
+      windSrc.connect(windFilter);
+      windFilter.connect(windGain);
+      windGain.connect(bgmGain);
+      windSrc.start();
+
+      initialized = true;
+    }
+
+    function toggleMute() {
+      init();
+      muted = !muted;
+      if (masterGain && ctx) {
+        masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, ctx.currentTime, 0.04);
+      }
+      const lBtn = document.getElementById('btnLobbySound');
+      const hBtn = document.getElementById('btnHudSound');
+      if (lBtn) lBtn.textContent = muted ? '🔇 음소거' : '🔊 사운드';
+      if (hBtn) hBtn.textContent = muted ? '🔇' : '🔊';
+      if (!muted) playUiClick();
+    }
+
+    function playTone(freq, endFreq, dur, type = 'sine', vol = 0.22, delay = 0) {
+      if (!initialized || muted || !ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (endFreq && endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
+      }
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.025, dur * 0.2));
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+      osc.connect(g);
+      g.connect(sfxGain);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+
+    function playNoiseBurst(dur, filterFreq, filterType = 'bandpass', vol = 0.25, q = 1.5, delay = 0) {
+      if (!initialized || muted || !ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const flt = ctx.createBiquadFilter();
+      flt.type = filterType;
+      flt.frequency.setValueAtTime(filterFreq, t0);
+      flt.Q.value = q;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(sfxGain);
+      src.start(t0);
+      src.stop(t0 + dur + 0.01);
+    }
+
+    // --- UI & SURVIVAL SFX ---
+    function playUiClick() {
+      playTone(540, 720, 0.08, 'triangle', 0.14);
+    }
+    function playSwing() {
+      playNoiseBurst(0.13, 620, 'bandpass', 0.20, 1.2);
+      playTone(210, 95, 0.12, 'triangle', 0.14);
+    }
+    function playBowShoot(isCrossbow = false) {
+      playTone(isCrossbow ? 420 : 310, isCrossbow ? 140 : 110, 0.16, 'sawtooth', 0.20);
+      playNoiseBurst(0.18, isCrossbow ? 2400 : 1800, 'highpass', 0.18, 2.0, 0.02);
+    }
+    function playChopWood() {
+      playTone(150, 62, 0.14, 'triangle', 0.34);
+      playNoiseBurst(0.11, 920, 'bandpass', 0.28, 2.2);
+    }
+    function playMineRock() {
+      playTone(1350, 680, 0.14, 'sine', 0.26);
+      playTone(2150, 1200, 0.10, 'triangle', 0.18, 0.01);
+      playNoiseBurst(0.12, 1600, 'highpass', 0.22, 1.4);
+    }
+    function playMineCrystal() {
+      playTone(1320, 1760, 0.22, 'sine', 0.22);
+      playTone(1980, 2640, 0.26, 'sine', 0.16, 0.04);
+    }
+    function playPickup() {
+      playTone(587.33, 880, 0.11, 'sine', 0.20);
+      playTone(880, 1174.66, 0.14, 'triangle', 0.18, 0.06);
+    }
+    function playCraft() {
+      playTone(320, 220, 0.10, 'square', 0.16);
+      playTone(523.25, 783.99, 0.22, 'triangle', 0.22, 0.08);
+    }
+    function playBuild() {
+      playTone(140, 70, 0.14, 'triangle', 0.32);
+      playTone(180, 85, 0.14, 'triangle', 0.28, 0.11);
+      playTone(440, 659.25, 0.25, 'sine', 0.22, 0.20);
+    }
+    function playEat(isPotion = false) {
+      if (isPotion) {
+        playTone(440, 880, 0.28, 'sine', 0.22);
+        playTone(660, 1320, 0.25, 'triangle', 0.16, 0.08);
+      } else {
+        playNoiseBurst(0.10, 750, 'bandpass', 0.22, 1.8);
+        playNoiseBurst(0.10, 680, 'bandpass', 0.20, 1.8, 0.12);
+        playTone(340, 480, 0.16, 'sine', 0.14, 0.22);
+      }
+    }
+    function playStokeFire() {
+      playNoiseBurst(0.36, 420, 'lowpass', 0.34, 1.1);
+      playTone(110, 240, 0.28, 'sawtooth', 0.16);
+    }
+    function playTowerShot(towerId) {
+      if (towerId === 'tesla_tower') {
+        playTone(980, 240, 0.20, 'sawtooth', 0.22);
+        playNoiseBurst(0.16, 3200, 'highpass', 0.20, 2.5);
+      } else if (towerId === 'flame_tower') {
+        playNoiseBurst(0.34, 480, 'bandpass', 0.30, 1.0);
+      } else {
+        playTone(360, 130, 0.15, 'triangle', 0.20);
+      }
+    }
+
+    // --- DISTINCT ANIMAL ATTACK, ROAR & HURT SOUNDS ---
+    function playBeastAttack(kind) {
+      if (!initialized || muted || !ctx) return;
+      if (kind === 'polar_bear' || kind === 'bear') {
+        // Deep chest-shaking Bear / Polar Bear Roar + Heavy Claw Slash
+        const isPolar = kind === 'polar_bear';
+        playTone(isPolar ? 82 : 98, isPolar ? 42 : 52, 0.52, 'sawtooth', isPolar ? 0.42 : 0.34);
+        playTone(isPolar ? 115 : 138, 58, 0.46, 'square', 0.22, 0.04);
+        playNoiseBurst(0.24, isPolar ? 380 : 460, 'lowpass', 0.36, 1.2);
+      } else if (kind === 'wolf' || kind === 'dire') {
+        // Fierce Wolf / Direwolf Snarl & Bite Snap
+        const isDire = kind === 'dire';
+        playTone(isDire ? 145 : 185, isDire ? 75 : 95, 0.30, 'sawtooth', 0.30);
+        playNoiseBurst(0.14, 1100, 'bandpass', 0.26, 2.0, 0.05);
+      } else if (kind === 'boar') {
+        // Aggressive Boar Tusk Grunt / Snort
+        playTone(135, 195, 0.14, 'sawtooth', 0.28);
+        playTone(185, 95, 0.18, 'sawtooth', 0.28, 0.11);
+        playNoiseBurst(0.15, 520, 'bandpass', 0.24, 1.8);
+      }
+    }
+
+    function playBeastHit(kind, killed = false) {
+      if (!initialized || muted || !ctx) return;
+      playNoiseBurst(0.10, 520, 'lowpass', 0.28, 1.2);
+      if (kind === 'rabbit' || kind === 'stag') {
+        // Startled high-pitched squeak / bleat
+        playTone(kind === 'rabbit' ? 920 : 540, kind === 'rabbit' ? 620 : 340, killed ? 0.28 : 0.16, 'sine', 0.22);
+      } else if (kind === 'polar_bear' || kind === 'bear') {
+        playTone(95, 48, killed ? 0.55 : 0.26, 'sawtooth', 0.32);
+      } else {
+        // Wolf / Boar yelp
+        playTone(320, 140, killed ? 0.34 : 0.18, 'sawtooth', 0.24);
+      }
+    }
+
+    function playNightHowl() {
+      if (!initialized || muted || !ctx) return;
+      // Eerie distant wolf howl when night falls
+      playTone(260, 440, 0.45, 'sine', 0.16);
+      playTone(440, 310, 0.85, 'sine', 0.16, 0.42);
+    }
+
+    // --- ADAPTIVE SURVIVAL BGM & AMBIENT LOOP ---
+    function update(dt, state) {
+      if (!initialized || muted || !ctx) return;
+      const now = ctx.currentTime;
+
+      // 1. Dynamic Arctic Blizzard Wind Modulation
+      const targetFreq = state.isNight ? (520 + Math.sin(now * 0.7) * 190) : (290 + Math.sin(now * 0.45) * 95);
+      const targetWindVol = state.isNight ? 0.26 : 0.12;
+      windFilter.frequency.setTargetAtTime(targetFreq, now, 0.35);
+      windGain.gain.setTargetAtTime(targetWindVol, now, 0.4);
+
+      // 2. Warm Campfire Crackle when near fire
+      if (state.maxWarmth > 0.1) {
+        fireCrackTimer -= dt;
+        if (fireCrackTimer <= 0) {
+          fireCrackTimer = 0.18 + Math.random() * 0.45;
+          playNoiseBurst(0.035, 2200 + Math.random() * 1600, 'bandpass', 0.08 * state.maxWarmth, 3.5);
+        }
+      }
+
+      // 3. Realistic Approaching / Landed / Takeoff Rescue Helicopter Audio (Distance-scaled Rotor + Turbine)
+      if (state.heliState) {
+        const dist = state.heliDist !== undefined ? state.heliDist : 0;
+        const prox = Math.max(0.18, Math.min(1.0, 1.0 - dist / 62.0));
+        heliRotorTimer -= dt;
+        if (heliRotorTimer <= 0) {
+          // Faster rotor RPM during takeoff and landing
+          heliRotorTimer = state.heliState === 'takeoff' ? 0.068 : (state.heliState === 'landed' ? 0.078 : 0.086);
+          const cutoff = 120 + prox * 240;
+          const rotorVol = (0.14 + prox * 0.34);
+          // Main heavy rotor blade "whump-whump"
+          playNoiseBurst(0.065, cutoff, 'lowpass', rotorVol, 1.8);
+          playTone(54 + prox * 22, 34, 0.062, 'triangle', 0.12 + prox * 0.22);
+          // Subtle high-frequency turbine engine whine
+          if (bgmStep % 2 === 0) {
+            playTone(460 + prox * 140, 440 + prox * 140, 0.08, 'sine', 0.025 + prox * 0.045);
+          }
+        }
+      }
+
+      // 4. Procedural Survival BGM (Day / Night / Urgent Helicopter Extraction / Triumphant Celebration)
+      bgmNoteTimer -= dt;
+      if (bgmNoteTimer <= 0) {
+        if (state.heliState === 'takeoff' || state.victory) {
+          // CELEBRATORY TRIUMPHANT FINALE BGM (D Major Heroic Brass & Shimmering Chimes)
+          const celebBass = [146.83, 220.00, 185.00, 220.00, 293.66, 220.00, 246.94, 293.66];
+          const celebLead = [587.33, 739.99, 880.00, 1174.66, 987.77, 1174.66, 1318.51, 1479.98];
+          const bFreq = celebBass[bgmStep % celebBass.length];
+          const lFreq = celebLead[bgmStep % celebLead.length];
+          bgmStep++;
+
+          // Warm heroic brass chord tone
+          const osc1 = ctx.createOscillator();
+          const flt1 = ctx.createBiquadFilter();
+          const g1 = ctx.createGain();
+          osc1.type = 'sawtooth';
+          osc1.frequency.setValueAtTime(bFreq, now);
+          flt1.type = 'lowpass';
+          flt1.frequency.setValueAtTime(1150, now);
+          g1.gain.setValueAtTime(0.001, now);
+          g1.gain.linearRampToValueAtTime(0.16, now + 0.05);
+          g1.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          osc1.connect(flt1); flt1.connect(g1); g1.connect(bgmGain);
+          osc1.start(now); osc1.stop(now + 0.58);
+
+          // Bright celebratory bell/chime melody
+          const osc2 = ctx.createOscillator();
+          const g2 = ctx.createGain();
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(lFreq, now);
+          g2.gain.setValueAtTime(0.001, now);
+          g2.gain.linearRampToValueAtTime(0.18, now + 0.025);
+          g2.gain.exponentialRampToValueAtTime(0.0008, now + 0.68);
+          osc2.connect(g2); g2.connect(bgmGain);
+          osc2.start(now); osc2.stop(now + 0.72);
+
+          bgmNoteTimer = 0.34;
+        } else if (state.heliState === 'approaching' || state.heliState === 'landed') {
+          // URGENT EXTRACTION RESCUE BGM (Fast Driving Ostinato + Timpani Pulse)
+          const rescueSeq = [146.83, 174.61, 220.00, 174.61, 233.08, 220.00, 174.61, 261.63];
+          const freq = rescueSeq[bgmStep % rescueSeq.length];
+          bgmStep++;
+
+          // Driving urgent string ostinato
+          const osc = ctx.createOscillator();
+          const flt = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          flt.type = 'lowpass';
+          flt.frequency.setValueAtTime(880, now);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.16, now + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(flt); flt.connect(g); g.connect(bgmGain);
+          osc.start(now); osc.stop(now + 0.26);
+
+          // Urgent timpani/heartbeat thud on downbeats
+          if (bgmStep % 2 === 1) {
+            playTone(110, 48, 0.16, 'sine', 0.26);
+          }
+          bgmNoteTimer = 0.22;
+        } else {
+          // Standard Day / Night Survival BGM
+          const dayNotes = [146.83, 174.61, 220.00, 261.63, 293.66, 220.00, 196.00, 174.61];
+          const nightNotes = [73.42, 73.42, 87.31, 82.41, 73.42, 110.00, 103.83, 87.31];
+          const seq = state.isNight ? nightNotes : dayNotes;
+          const freq = seq[bgmStep % seq.length];
+          bgmStep++;
+
+          const osc = ctx.createOscillator();
+          const flt = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+
+          if (state.isNight) {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now);
+            flt.type = 'lowpass';
+            flt.frequency.setValueAtTime(state.danger ? 340 : 210, now);
+            const dur = state.danger ? 0.65 : 1.05;
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(state.danger ? 0.16 : 0.11, now + 0.08);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+            bgmNoteTimer = state.danger ? 0.72 : 1.25;
+            osc.connect(flt); flt.connect(g); g.connect(bgmGain);
+            osc.start(now); osc.stop(now + dur + 0.05);
+          } else {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            flt.type = 'lowpass';
+            flt.frequency.setValueAtTime(680, now);
+            const dur = 2.1;
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.11, now + 0.12);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+            bgmNoteTimer = 1.65 + (bgmStep % 2) * 0.55;
+            osc.connect(flt); flt.connect(g); g.connect(bgmGain);
+            osc.start(now); osc.stop(now + dur + 0.05);
+          }
+        }
+      }
+    }
+
+    function playVictoryFanfare() {
+      if (!initialized || muted || !ctx) return;
+      bgmNoteTimer = 0.05; // Immediately transition BGM into celebratory major fanfare
+      // Triumphant Brass & Bell Fanfare (D4 -> F#4 -> A4 -> D5 -> A4 -> D5!)
+      const notes = [
+        [293.66, 0.22, 0.00],
+        [369.99, 0.22, 0.16],
+        [440.00, 0.22, 0.32],
+        [587.33, 0.45, 0.48],
+        [440.00, 0.22, 0.86],
+        [587.33, 0.85, 1.05],
+        [739.99, 0.85, 1.05],
+        [880.00, 0.95, 1.05]
+      ];
+      for (const [f, d, del] of notes) {
+        playTone(f, f * 1.005, d, 'triangle', 0.26, del);
+        playTone(f * 0.5, f * 0.5, d, 'sawtooth', 0.12, del);
+      }
+    }
+
+    return {
+      init, toggleMute, playUiClick, playSwing, playBowShoot,
+      playChopWood, playMineRock, playMineCrystal, playPickup,
+      playCraft, playBuild, playEat, playStokeFire, playTowerShot,
+      playBeastAttack, playBeastHit, playNightHowl, playVictoryFanfare, update
+    };
+  })();
+
+  document.getElementById('btnLobbySound')?.addEventListener('click', () => SoundEngine.toggleMute());
+  document.getElementById('btnHudSound')?.addEventListener('click', () => SoundEngine.toggleMute());
+  window.addEventListener('pointerdown', () => SoundEngine.init(), { once: true });
+  window.addEventListener('keydown', () => SoundEngine.init(), { once: true });
 
   // Detect KakaoTalk / Naver / Instagram In-App Browsers
   const ua = navigator.userAgent || '';
@@ -1407,6 +1817,7 @@
       return;
     }
     best.qty -= added;
+    SoundEngine.playPickup();
     showToast(`🤲 [${ITEM_META[best.id].name} x${added}] 인벤토리에 획득!`);
     if (best.qty <= 0) {
       scene.remove(best.mesh);
@@ -3188,6 +3599,7 @@
       });
     }
 
+    SoundEngine.playBuild();
     showToast(`🏗️ [${bDef.name}] 건설 완료!`);
     if (inRoom) {
       const hpVal = structures.length > 0 ? structures[structures.length - 1].maxHp : 280;
@@ -3399,6 +3811,7 @@
       applyCharacterAppearance(playerGroup, player.weapon.id, player.armor.id, player.bagSlots, player.relic ? player.relic.id : '');
       showToast(`💍 [${r.name}] 제작 및 장착 완료!`);
     }
+    SoundEngine.playCraft();
     if (r.cat === 'mat') showToast(`✨ [${r.name}] 조합 완료!`);
     renderDrawer();
   };
@@ -3520,6 +3933,7 @@
       if (player.weapon.ranged) {
         // Fire 3D Arrow or Crossbow Bolt!
         const isCrossbow = player.weapon.id === 'w_crossbow';
+        SoundEngine.playBowShoot(isCrossbow);
         const arrowProj = new THREE.Mesh(
           new THREE.ConeGeometry(isCrossbow ? 0.14 : 0.11, isCrossbow ? 0.65 : 0.55, 5),
           new THREE.MeshBasicMaterial({ color: isCrossbow ? 0x38bdf8 : 0xfde047 })
@@ -3537,6 +3951,7 @@
 
       hitBeast.hp -= atkPower;
       hitBeast.fleeTimer = 1.4;
+      SoundEngine.playBeastHit(hitBeast.kind, hitBeast.hp <= 0);
       const nx = hitBeast.x + Math.sin(player.yaw) * 0.85;
       const nz = hitBeast.z + Math.cos(player.yaw) * 0.85;
       if (canWalkAt(nx, nz)) { hitBeast.x = nx; hitBeast.z = nz; }
@@ -3561,6 +3976,10 @@
     }
     if (hitRes) {
       player.yaw = Math.atan2(hitRes.x - player.x, hitRes.z - player.z);
+      if (hitRes.type === 'tree') SoundEngine.playChopWood();
+      else if (hitRes.type === 'rock') SoundEngine.playMineRock();
+      else if (hitRes.type === 'crystal') SoundEngine.playMineCrystal();
+      else SoundEngine.playSwing();
       hitRes.hp -= gatherPower;
       hitRes.mesh.scale.multiplyScalar(0.93);
       if (hitRes.hp <= 0) {
@@ -3581,6 +4000,8 @@
           showToast(`🍒 산열매가 바닥에 떨어졌습니다! [줍기 (E)]`);
         }
       }
+    } else {
+      SoundEngine.playSwing();
     }
   }
 
@@ -3589,25 +4010,30 @@
       payCost({ potion: 1 });
       player.temp = Math.min(100, player.temp + 65);
       player.hp = Math.min(player.maxHp, player.hp + 35);
+      SoundEngine.playEat(true);
       showToast('🧪 화염 온기 비약 복용! 체온 +65, 체력 +35 회복');
     } else if (getTotalItemCount('stew') > 0) {
       payCost({ stew: 1 });
       player.hunger = Math.min(100, player.hunger + 75);
       player.hp = Math.min(player.maxHp, player.hp + 50);
+      SoundEngine.playEat(false);
       showToast('🍲 영양 곰고기 스튜 섭취! 허기 +75, 체력 +50 회복');
     } else if (getTotalItemCount('cookedMeat') > 0) {
       payCost({ cookedMeat: 1 });
       player.hunger = Math.min(100, player.hunger + 45);
       player.hp = Math.min(player.maxHp, player.hp + 25);
+      SoundEngine.playEat(false);
       showToast('🍖 구운고기 섭취! 허기 +45, 체력 +25');
     } else if (getTotalItemCount('potion') > 0) {
       payCost({ potion: 1 });
       player.temp = Math.min(100, player.temp + 65);
       player.hp = Math.min(player.maxHp, player.hp + 35);
+      SoundEngine.playEat(true);
       showToast('🧪 화염 온기 비약 복용! 체온 +65, 체력 +35 회복');
     } else if (getTotalItemCount('rawMeat') > 0) {
       payCost({ rawMeat: 1 });
       player.hunger = Math.min(100, player.hunger + 20);
+      SoundEngine.playEat(false);
       showToast('🥩 생고기 섭취 (허기 +20). 모닥불에서 구우면 효율 2배!');
     } else {
       showToast('인벤토리에 식량이나 물약이 없습니다!');
@@ -3636,7 +4062,8 @@
       if (!acted) showToast('🔥 모닥불에 장작을 투입했습니다!');
       acted = true;
     }
-    if (!acted) showToast('조리할 생고기가 없거나 화력이 가득 찼습니다.');
+    if (acted) SoundEngine.playStokeFire();
+    else showToast('조리할 생고기가 없거나 화력이 가득 찼습니다.');
   }
 
   let actionHeld = false;
@@ -4048,6 +4475,7 @@
         phaseTimer = NIGHT_LEN;
         nightWaveSpawned = 0;
         nightSpawnTimer = 1.5;
+        SoundEngine.playNightHowl();
         showToast(`🌙 ${day}일차 밤입니다! 협곡 길목을 막은 성벽 뒤에서 야수들을 막아내세요.`);
       } else {
         isNight = false;
@@ -4306,6 +4734,7 @@
           rescueHeli.state = 'takeoff';
           rescueHeli.boardingRing.visible = false;
           rescueHeli.takeoffTimer = 0;
+          SoundEngine.playVictoryFanfare();
           document.getElementById('heliBannerText').textContent = '🛫 전원 탑승 완료! 혹한의 설원을 탈출합니다!';
         } else if (rescueHeli.boardedLocal) {
           document.getElementById('heliBannerText').textContent = '🚁 탑승 완료! 남은 동료들의 탑승을 기다리는 중...';
@@ -4323,10 +4752,24 @@
           document.getElementById('endTitle').textContent = '🎉 헬리콥터 탑승 · 혹한 탈출 성공!';
           document.getElementById('endStats').textContent = `[${diffCfg.label}] ${day}일차에 구조 헬리콥터를 타고 무사히 생환했습니다! (처치한 야수: ${player.kills}마리)`;
           document.getElementById('endOverlay').classList.remove('hidden');
+          setInterval(() => SoundEngine.update(0.15, { isNight: false, maxWarmth: 0, danger: false, heliState: null, victory: true }), 150);
           return;
         }
       }
     }
+
+    // Update Procedural Winter Survival BGM, Blizzard Wind, Campfire Crackle & Helicopter Audio
+    const heliDist = rescueHeli
+      ? Math.hypot(rescueHeli.group.position.x - player.x, rescueHeli.group.position.z - player.z) + rescueHeli.group.position.y * 0.8
+      : 999;
+    SoundEngine.update(dt, {
+      isNight,
+      maxWarmth,
+      danger: !player.dead && (player.temp <= 28 || player.hunger <= 25 || player.hp <= player.maxHp * 0.3),
+      heliState: rescueHeli ? rescueHeli.state : null,
+      heliDist,
+      victory: false
+    });
 
     // Defensive Towers Auto-Fire (Drops loot on ground upon kill!)
     for (const s of structures) {
@@ -4348,6 +4791,7 @@
         }
         if (near) {
           s.cd = cfg.cd;
+          SoundEngine.playTowerShot(s.id);
           const bolt = new THREE.Mesh(
             new THREE.SphereGeometry(cfg.splash > 0 ? 0.28 : 0.16, 6, 6),
             new THREE.MeshBasicMaterial({ color: cfg.col })
@@ -4373,7 +4817,7 @@
           : [p.target];
         for (const targetBeast of hitList) {
           targetBeast.hp -= p.dmg;
-          if (p.isPlayerShot) targetBeast.fleeTimer = 1.4;
+          if (p.isPlayerShot) { targetBeast.fleeTimer = 1.4; SoundEngine.playBeastHit(targetBeast.kind, targetBeast.hp <= 0); }
           if (p.slow > 0) targetBeast.slowTimer = p.slow;
           if (targetBeast.hp <= 0 && beasts.includes(targetBeast)) {
             scene.remove(targetBeast.mesh);
@@ -4460,6 +4904,7 @@
         b.atkCd -= dt;
         if (b.atkCd <= 0) {
           b.atkCd = 0.95;
+          if (b.mesh.visible) SoundEngine.playBeastAttack(b.kind);
           blockingStruct.hp -= b.dmg;
           if (blockingStruct.hp <= 0) {
             scene.remove(blockingStruct.mesh);
@@ -4478,6 +4923,7 @@
         b.atkCd -= dt;
         if (b.atkCd <= 0) {
           b.atkCd = 1.0;
+          if (b.mesh.visible) SoundEngine.playBeastAttack(b.kind);
           if (isLocalTarget && !player.dead) player.hp -= b.dmg;
         }
       }
