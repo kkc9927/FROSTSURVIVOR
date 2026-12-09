@@ -3282,6 +3282,12 @@
         scene.remove(structures[sIdx].mesh);
         structures.splice(sIdx, 1);
       }
+    } else if (data.type === 'heli_board') {
+      const bp = peers.get(data.sender);
+      if (bp) {
+        bp.boarded = true;
+        if (bp.mesh) bp.mesh.visible = false;
+      }
     } else if (data.type === 'heli_takeoff') {
       if (rescueHeli && rescueHeli.state !== 'takeoff') {
         rescueHeli.state = 'takeoff';
@@ -3299,9 +3305,12 @@
         if (!wasNight && isNight) {
           SoundEngine.playNightHowl();
           showToast(`🌙 ${day}일차 밤입니다! 협곡 길목을 막은 성벽 뒤에서 야수들을 막아내세요.`);
+        } else if (day > TARGET_DAYS) {
+          SoundEngine.playNightHowl();
+          showToast(`🚨 ${day}일차 도달! 제한 시간 초과 — 몬스터들이 끝없이 몰려옵니다! 지금 즉시 구조 헬기로 탈출하세요!`);
         } else if (wasNight && !isNight) {
           showToast(day === TARGET_DAYS
-            ? `📡 ${TARGET_DAYS}일차 아침! STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
+            ? `📡 ${TARGET_DAYS}일차 아침! 오늘 밤이 지나기 전 STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
             : `☀️ DAY ${day} 아침이 밝았습니다!`);
         }
       }
@@ -5382,23 +5391,32 @@
               if (canWalkAt(rx, rz)) spawnBeast(rx, rz, i % 2 === 0 ? 'rabbit' : 'stag', false);
             }
           }
-          showToast(day === TARGET_DAYS
-            ? `📡 ${TARGET_DAYS}일차 아침! STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
-            : `☀️ DAY ${day} 아침이 밝았습니다!`);
+          if (day > TARGET_DAYS) {
+            isNight = true;
+            phaseTimer = 9999;
+            if (inRoom && isHost) broadcastNet({ type: 'phase_sync', day, isNight: true, phaseTimer });
+            SoundEngine.playNightHowl();
+            showToast(`🚨 ${day}일차 도달! 제한 시간 초과 — 몬스터들이 끝없이 몰려옵니다! 지금 즉시 구조 헬기로 탈출하세요!`);
+          } else {
+            showToast(day === TARGET_DAYS
+              ? `📡 ${TARGET_DAYS}일차 아침! 오늘 밤이 지나기 전 STEP 5 [구조 신호탄 탑]을 건설해 탈출하세요!`
+              : `☀️ DAY ${day} 아침이 밝았습니다!`);
+          }
         }
       }
     } else {
       phaseTimer = Math.max(0.1, phaseTimer - dt);
     }
 
-    if (isNight && (!inRoom || isHost)) {
-      const maxNightBeasts = Math.max(2, 4 + day * 2 + diffCfg.nightCountBonus);
-      if (nightWaveSpawned < maxNightBeasts) {
+    if ((isNight || day > TARGET_DAYS) && (!inRoom || isHost)) {
+      const endlessSiege = day > TARGET_DAYS;
+      const maxNightBeasts = endlessSiege ? 999999 : Math.max(2, 4 + day * 2 + diffCfg.nightCountBonus);
+      if (nightWaveSpawned < maxNightBeasts && beasts.length < (endlessSiege ? 36 : 28)) {
         nightSpawnTimer -= dt;
         if (nightSpawnTimer <= 0) {
           spawnNightRaider();
           nightWaveSpawned++;
-          nightSpawnTimer = 6.2;
+          nightSpawnTimer = endlessSiege ? 3.8 : 6.2;
         }
       }
     }
@@ -5562,9 +5580,15 @@
         }
       }
 
-      if (rescueHeli && (rescueHeli.boardedLocal || rescueHeli.state === 'takeoff')) {
-        camera.position.lerp(new THREE.Vector3(rescueHeli.group.position.x + camOffset.x * 0.9, rescueHeli.group.position.y + 24, rescueHeli.group.position.z + camOffset.z * 0.9), dt * 5);
-        camera.lookAt(rescueHeli.group.position.x, rescueHeli.group.position.y + 1.2, rescueHeli.group.position.z);
+      if (rescueHeli && rescueHeli.state === 'takeoff') {
+        // Keep camera watching the helipad sky so the helicopter flies slowly all the way off the screen edge!
+        const watchX = rescueHeli.padX + 4.5;
+        const watchZ = rescueHeli.padZ - 3.5;
+        camera.position.lerp(new THREE.Vector3(watchX + camOffset.x * 1.08, camOffset.y + 3.0, watchZ + camOffset.z * 1.08), dt * 2.5);
+        camera.lookAt(watchX, 4.5, watchZ);
+      } else if (rescueHeli && rescueHeli.boardedLocal) {
+        camera.position.lerp(new THREE.Vector3(rescueHeli.padX + camOffset.x, camOffset.y, rescueHeli.padZ + camOffset.z), dt * 5);
+        camera.lookAt(rescueHeli.padX, 1.2, rescueHeli.padZ);
       } else {
         camera.position.lerp(new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z), dt * 6);
         camera.lookAt(player.x, 0.8, player.z);
@@ -5611,37 +5635,58 @@
           if (dPlayer < 3.1) {
             rescueHeli.boardedLocal = true;
             playerGroup.visible = false;
-            showToast('🚁 구조 헬리콥터에 탑승했습니다! 이륙합니다!');
+            if (inRoom) broadcastNet({ type: 'heli_board' });
+            showToast('🚁 구조 헬리콥터에 탑승했습니다! 생존한 동료가 모두 탑승하면 출발합니다.');
           }
         }
-        // Check if all alive teammates have also boarded (or local player boarded in solo/spectator)
-        let allAliveBoarded = player.dead || rescueHeli.boardedLocal;
+        // Count total alive survivors and how many have boarded (ALL alive players must board together!)
+        let aliveCount = 0;
+        let boardedCount = 0;
+        if (!player.dead && player.hp > 0) {
+          aliveCount++;
+          if (rescueHeli.boardedLocal) boardedCount++;
+        }
         for (const p of peers.values()) {
           if (!p.dead && p.hp > 0) {
+            aliveCount++;
             const dp = Math.hypot(p.x - rescueHeli.padX, p.z - rescueHeli.padZ);
-            if ((p.boarded || dp < 3.5) && p.mesh) p.mesh.visible = false;
-            else if (!p.boarded && dp >= 3.5) allAliveBoarded = false;
+            if (p.boarded || dp < 3.3) {
+              p.boarded = true;
+              boardedCount++;
+              if (p.mesh) p.mesh.visible = false;
+            }
           }
         }
+        const allAliveBoarded = aliveCount > 0 && boardedCount >= aliveCount;
         if (allAliveBoarded && (!inRoom || isHost)) {
           rescueHeli.state = 'takeoff';
           rescueHeli.boardingRing.visible = false;
           rescueHeli.takeoffTimer = 0;
           if (inRoom && isHost) broadcastNet({ type: 'heli_takeoff' });
           SoundEngine.playVictoryFanfare();
-          document.getElementById('heliBannerText').textContent = '🛫 전원 탑승 완료! 혹한의 설원을 탈출합니다!';
+          document.getElementById('heliBannerText').textContent = `🛫 전원 탑승 완료 (${boardedCount}/${aliveCount}명)! 혹한의 설원을 탈출합니다!`;
         } else if (rescueHeli.boardedLocal) {
-          document.getElementById('heliBannerText').textContent = '🚁 탑승 완료! 남은 동료들의 탑승을 기다리는 중...';
+          document.getElementById('heliBannerText').textContent = `🚁 탑승 완료 (${boardedCount}/${aliveCount}명) · 모든 생존자가 함께 타야 출발합니다!`;
+        } else {
+          document.getElementById('heliBannerText').textContent = `🚁 착륙 완료 (${boardedCount}/${aliveCount}명 탑승) · 전원 초록색 원 안으로 탑승하세요!`;
         }
       } else if (rescueHeli.state === 'takeoff') {
         rescueHeli.takeoffTimer += dt;
-        rescueHeli.group.position.y += (6.5 + rescueHeli.takeoffTimer * 6.0) * dt;
-        rescueHeli.group.position.x += 7.5 * dt;
-        rescueHeli.group.position.z -= 6.5 * dt;
-        rescueHeli.group.rotation.x = 0.16;
-        if (rescueHeli.takeoffTimer >= 3.4) {
-          const endTitleStr = '🎉 헬리콥터 탑승 · 혹한 탈출 성공!';
-          const endStatsStr = `[${diffCfg.label}] ${day}일차에 구조 헬리콥터를 타고 무사히 생환했습니다!`;
+        // Gentle, cinematic lift-off and slow flight all the way past the edge of the screen
+        const climbSpd = Math.min(5.2, 1.6 + rescueHeli.takeoffTimer * 0.75);
+        const fwdSpd   = Math.min(7.8, 1.2 + rescueHeli.takeoffTimer * 1.45);
+        rescueHeli.group.position.y += climbSpd * dt;
+        rescueHeli.group.position.x += fwdSpd * 0.78 * dt;
+        rescueHeli.group.position.z -= fwdSpd * 0.62 * dt;
+        rescueHeli.group.rotation.y = Math.atan2(0.78, -0.62);
+        rescueHeli.group.rotation.x = Math.min(0.18, rescueHeli.takeoffTimer * 0.05);
+
+        const scrPos = toScreenPos(rescueHeli.group.position.x, rescueHeli.group.position.y + 1.2, rescueHeli.group.position.z);
+        const offScreen = !scrPos || scrPos.x > window.innerWidth + 110 || scrPos.x < -110 || scrPos.y < -110 || scrPos.y > window.innerHeight + 110;
+
+        if ((offScreen && rescueHeli.takeoffTimer >= 3.2) || rescueHeli.takeoffTimer >= 7.5) {
+          const endTitleStr = '🎉 전원 헬리콥터 탑승 · 혹한 탈출 성공!';
+          const endStatsStr = `[${diffCfg.label}] ${day}일차에 모든 생존자가 구조 헬리콥터를 타고 무사히 생환했습니다!`;
           if (inRoom && isHost) {
             broadcastNet({ type: 'game_end_sync', victory: true, title: endTitleStr, stats: endStatsStr });
           }
@@ -6017,14 +6062,21 @@
     }
 
     const totalLen = isNight ? NIGHT_LEN : DAY_LEN;
-    document.getElementById('txtDayPhase').textContent = isNight
-      ? `NIGHT ${day}/${TARGET_DAYS} · 습격 [${diffCfg.label}]`
-      : `DAY ${day}/${TARGET_DAYS} · 낮 [${diffCfg.label}]`;
-    document.getElementById('txtDayPhase').style.color = isNight ? '#fb923c' : '#38bdf8';
-    document.getElementById('txtPhaseSub').textContent = isNight
-      ? `동틀 때까지 ${formatTime(phaseTimer)} 남음`
-      : `밤까지 ${formatTime(phaseTimer)} 남음`;
-    document.getElementById('barTime').style.width = `${((totalLen - phaseTimer) / totalLen) * 100}%`;
+    if (day > TARGET_DAYS) {
+      document.getElementById('txtDayPhase').textContent = `🚨 DAY ${day} · 끝없는 대습격 [${diffCfg.label}]`;
+      document.getElementById('txtDayPhase').style.color = '#ef4444';
+      document.getElementById('txtPhaseSub').textContent = `제한 시간 초과! 몬스터 무한 습격 중!`;
+      document.getElementById('barTime').style.width = `100%`;
+    } else {
+      document.getElementById('txtDayPhase').textContent = isNight
+        ? `NIGHT ${day}/${TARGET_DAYS} · 습격 [${diffCfg.label}]`
+        : `DAY ${day}/${TARGET_DAYS} · 낮 [${diffCfg.label}]`;
+      document.getElementById('txtDayPhase').style.color = isNight ? '#fb923c' : '#38bdf8';
+      document.getElementById('txtPhaseSub').textContent = isNight
+        ? (day === TARGET_DAYS ? `⚠️ 마지막 밤! ${formatTime(phaseTimer)} 후 무한 습격 시작` : `동틀 때까지 ${formatTime(phaseTimer)} 남음`)
+        : `밤까지 ${formatTime(phaseTimer)} 남음`;
+      document.getElementById('barTime').style.width = `${((totalLen - phaseTimer) / totalLen) * 100}%`;
+    }
 
     const nextGoal = !hasBuilding('workbench') ? 'STEP 1 [목공 작업대] 건설'
       : !hasBuilding('smeltery') ? 'STEP 2 [석재 제련소] 건설'
