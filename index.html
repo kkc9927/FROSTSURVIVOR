@@ -1088,11 +1088,11 @@
     <div class="title" style="font-size:1.3rem;">🗳️ 난이도 투표 (EASY ➜ NIGHTMARE)</div>
     <div class="subtitle" id="voteSub" style="margin-bottom:8px;">플레이어들이 원하는 난이도에 투표하세요! (<span id="voteTimer">15</span>초 후 자동 확정)</div>
     <div class="vote-grid" id="voteGrid">
-      <div class="vote-opt" data-diff="easy"><strong>EASY</strong><span>여유로운 생존</span><div class="v-count" id="vc-easy">0표</div></div>
-      <div class="vote-opt selected" data-diff="normal"><strong>NORMAL</strong><span>표준 밸런스</span><div class="v-count" id="vc-normal">0표</div></div>
-      <div class="vote-opt" data-diff="hard"><strong>HARD</strong><span>매서운 한파</span><div class="v-count" id="vc-hard">0표</div></div>
-      <div class="vote-opt" data-diff="hell"><strong>HELL</strong><span>지옥의 혹한</span><div class="v-count" id="vc-hell">0표</div></div>
-      <div class="vote-opt" data-diff="nightmare"><strong>NIGHTMARE</strong><span>절망의 악몽</span><div class="v-count" id="vc-nightmare">0표</div></div>
+      <div class="vote-opt" data-diff="easy"><strong>EASY</strong><span>곰 습격 6일차~</span><div class="v-count" id="vc-easy">0표</div></div>
+      <div class="vote-opt selected" data-diff="normal"><strong>NORMAL</strong><span>곰 습격 5일차~</span><div class="v-count" id="vc-normal">0표</div></div>
+      <div class="vote-opt" data-diff="hard"><strong>HARD</strong><span>곰 습격 4일차~</span><div class="v-count" id="vc-hard">0표</div></div>
+      <div class="vote-opt" data-diff="hell"><strong>HELL</strong><span>곰 습격 3일차~</span><div class="v-count" id="vc-hell">0표</div></div>
+      <div class="vote-opt" data-diff="nightmare"><strong>NIGHTMARE</strong><span>곰 습격 2일차~</span><div class="v-count" id="vc-nightmare">0표</div></div>
     </div>
     <button class="btn-start" id="btnConfirmVote" style="padding:10px; font-size:0.92rem;">👑 방장 권한으로 즉시 투표 확정</button>
   </div>
@@ -3077,28 +3077,33 @@
   const DIFFICULTIES = {
     easy: {
       label: 'EASY', startWood: 24, startStone: 14, startMeat: 4, startRevive: 1,
-      coldMult: 0.68, hungerMult: 0.72, fuelMult: 0.72,
-      enemyHpMult: 0.72, enemyDmgMult: 0.68, enemySpdMult: 0.88, nightCountBonus: -1
+      coldMult: 0.65, hungerMult: 0.70, fuelMult: 0.70,
+      enemyHpMult: 0.72, enemyDmgMult: 0.65, enemySpdMult: 0.88, nightCountBonus: -2,
+      bearRaidDay: 6, polarRaidDay: 8
     },
     normal: {
-      label: 'NORMAL', startWood: 16, startStone: 8, startMeat: 2, startRevive: 1,
-      coldMult: 1.0, hungerMult: 1.0, fuelMult: 1.0,
-      enemyHpMult: 1.0, enemyDmgMult: 1.0, enemySpdMult: 1.0, nightCountBonus: 0
+      label: 'NORMAL', startWood: 18, startStone: 10, startMeat: 3, startRevive: 1,
+      coldMult: 0.95, hungerMult: 0.95, fuelMult: 0.95,
+      enemyHpMult: 0.95, enemyDmgMult: 0.92, enemySpdMult: 0.98, nightCountBonus: -1,
+      bearRaidDay: 5, polarRaidDay: 7
     },
     hard: {
       label: 'HARD', startWood: 14, startStone: 6, startMeat: 2, startRevive: 1,
-      coldMult: 1.28, hungerMult: 1.22, fuelMult: 1.22,
-      enemyHpMult: 1.35, enemyDmgMult: 1.30, enemySpdMult: 1.08, nightCountBonus: 2
+      coldMult: 1.25, hungerMult: 1.20, fuelMult: 1.20,
+      enemyHpMult: 1.28, enemyDmgMult: 1.22, enemySpdMult: 1.06, nightCountBonus: 1,
+      bearRaidDay: 4, polarRaidDay: 6
     },
     hell: {
       label: 'HELL', startWood: 12, startStone: 5, startMeat: 1, startRevive: 0,
-      coldMult: 1.55, hungerMult: 1.42, fuelMult: 1.42,
-      enemyHpMult: 1.75, enemyDmgMult: 1.65, enemySpdMult: 1.15, nightCountBonus: 4
+      coldMult: 1.50, hungerMult: 1.38, fuelMult: 1.38,
+      enemyHpMult: 1.62, enemyDmgMult: 1.50, enemySpdMult: 1.12, nightCountBonus: 3,
+      bearRaidDay: 3, polarRaidDay: 5
     },
     nightmare: {
       label: 'NIGHTMARE', startWood: 10, startStone: 4, startMeat: 1, startRevive: 0,
-      coldMult: 1.88, hungerMult: 1.68, fuelMult: 1.65,
-      enemyHpMult: 2.35, enemyDmgMult: 2.10, enemySpdMult: 1.24, nightCountBonus: 7
+      coldMult: 1.80, hungerMult: 1.60, fuelMult: 1.58,
+      enemyHpMult: 2.10, enemyDmgMult: 1.88, enemySpdMult: 1.20, nightCountBonus: 5,
+      bearRaidDay: 2, polarRaidDay: 4
     }
   };
   let selectedDiffKey = 'normal';
@@ -3932,11 +3937,11 @@
     }
     if (diffCfg.startRevive > 0) {
       tryAddToInventory('reviveStone', diffCfg.startRevive);
-      appendChatMessage('시스템', `🔮 [${diffCfg.label}] 모드: 동료 소생용 부활석 1개 지급! (혼자 부활 불가)`, true);
-      showToast(`🗳️ [${diffCfg.label}] 확정! 동료 부활용 부활석 1개가 지급되었습니다!`);
+      appendChatMessage('시스템', `🔮 [${diffCfg.label}] 확정 (곰 습격 ${diffCfg.bearRaidDay}일차 / 북극곰 ${diffCfg.polarRaidDay}일차 · 부활석 1개 지급)`, true);
+      showToast(`🗳️ [${diffCfg.label}] 확정! 곰 습격 ${diffCfg.bearRaidDay}일차부터 시작 · 부활석 1개 지급`);
     } else {
-      appendChatMessage('시스템', `💀 [${diffCfg.label}] 모드: 극한 난이도이므로 부활석이 지급되지 않습니다!`, true);
-      showToast(`🗳️ [${diffCfg.label}] 확정! (부활석 없음 · 극한 생존 모드)`);
+      appendChatMessage('시스템', `💀 [${diffCfg.label}] 확정 (곰 습격 ${diffCfg.bearRaidDay}일차 / 북극곰 ${diffCfg.polarRaidDay}일차 · 부활석 없음)`, true);
+      showToast(`🗳️ [${diffCfg.label}] 확정! 곰 습격 ${diffCfg.bearRaidDay}일차부터 시작 (극한 모드)`);
     }
   }
 
@@ -4082,16 +4087,32 @@
       }
     }
 
-    const wildKinds = ['rabbit', 'rabbit', 'stag', 'stag', 'wolf', 'boar', 'polar_bear'];
-    let spawnedWild = 0, wTries = 0;
-    while (spawnedWild < 18 && wTries < 160) {
+    // Inner zone (14m ~ 36m): mostly passive rabbits/stags and a few lone wolves (NO bears near spawn!)
+    const innerKinds = ['rabbit', 'rabbit', 'stag', 'stag', 'wolf', 'rabbit', 'stag'];
+    let spawnedInner = 0, wTries = 0;
+    while (spawnedInner < 11 && wTries < 140) {
       wTries++;
-      const bx = (rng() - 0.5) * 156;
-      const bz = (rng() - 0.5) * 156;
-      if (Math.hypot(bx - spawnBaseX, bz - spawnBaseZ) < 12) continue;
+      const bx = (rng() - 0.5) * 140;
+      const bz = (rng() - 0.5) * 140;
+      const distBase = Math.hypot(bx - spawnBaseX, bz - spawnBaseZ);
+      if (distBase < 14 || distBase > 38) continue;
       if (canWalkAt(bx, bz)) {
-        spawnBeast(bx, bz, wildKinds[spawnedWild % wildKinds.length], false);
-        spawnedWild++;
+        spawnBeast(bx, bz, innerKinds[spawnedInner % innerKinds.length], false);
+        spawnedInner++;
+      }
+    }
+
+    // Deep outer wilderness (38m+): territorial boars, grizzlies & polar bears stay in their own hunting grounds
+    const outerKinds = ['bear', 'polar_bear', 'boar', 'stag', 'bear', 'wolf', 'polar_bear', 'boar'];
+    let spawnedOuter = 0, oTries = 0;
+    while (spawnedOuter < 10 && oTries < 160) {
+      oTries++;
+      const bx = (rng() - 0.5) * 164;
+      const bz = (rng() - 0.5) * 164;
+      if (Math.hypot(bx - spawnBaseX, bz - spawnBaseZ) < 38) continue;
+      if (canWalkAt(bx, bz)) {
+        spawnBeast(bx, bz, outerKinds[spawnedOuter % outerKinds.length], false);
+        spawnedOuter++;
       }
     }
 
@@ -5097,7 +5118,8 @@
     }
 
     targetBeast.hp -= dmgAmount;
-    targetBeast.fleeTimer = 1.4;
+    targetBeast.fleeTimer = 1.8;
+    targetBeast.provokedTimer = 6.5;
     if (isLocalAttacker) SoundEngine.playBeastHit(targetBeast.kind, targetBeast.hp <= 0);
     if (knockYaw !== null) {
       const nx = targetBeast.x + Math.sin(knockYaw) * 0.85;
@@ -5399,14 +5421,14 @@
     const calcMaxHp = forcedMaxHp || Math.round((spec.hp + (spec.passive ? 0 : day * 16)) * (spec.passive ? 1 : diffCfg.enemyHpMult));
     const calcHp = forcedHp !== null ? forcedHp : calcMaxHp;
     beasts.push({
-      id: bId, mesh: wg, x: bx, z: bz, tx: bx, tz: bz, yaw: 0, tyaw: 0,
+      id: bId, mesh: wg, x: bx, z: bz, homeX: bx, homeZ: bz, tx: bx, tz: bz, yaw: 0, tyaw: 0,
       kind, icon: spec.icon, label: spec.label, passive: spec.passive,
       aggressiveNight,
       hp: calcHp, maxHp: calcMaxHp,
       spd: spec.spd * (spec.passive ? 1 : diffCfg.enemySpdMult),
       dmg: Math.round(spec.dmg * diffCfg.enemyDmgMult),
       meat: spec.meat, leatherChance: spec.leatherChance, leatherQty: spec.leatherQty,
-      atkCd: 0, slowTimer: 0, fleeTimer: 0
+      atkCd: 0, slowTimer: 0, fleeTimer: 0, provokedTimer: 0
     });
     if (!forcedId && inRoom && isHost) {
       broadcastNet({ type: 'beast_spawn', bId, kind, x: bx, z: bz, aggressiveNight, hp: calcHp, maxHp: calcMaxHp });
@@ -5416,16 +5438,19 @@
   function spawnNightRaider() {
     for (let tries = 0; tries < 20; tries++) {
       const a = Math.random() * Math.PI * 2;
-      const dist = 26 + Math.random() * 16;
+      const dist = 28 + Math.random() * 14;
       const bx = spawnBaseX + Math.cos(a) * dist;
       const bz = spawnBaseZ + Math.sin(a) * dist;
       if (canWalkAt(bx, bz)) {
         let kind = 'wolf';
         const r = Math.random();
-        if (day >= 6 && r < 0.22) kind = 'polar_bear';
-        else if (day >= 4 && r < 0.42) kind = 'bear';
-        else if (day >= 3 && r < 0.65) kind = 'dire';
-        else if (day >= 2 && r < 0.80) kind = 'boar';
+        const bearDay = diffCfg.bearRaidDay || 5;
+        const polarDay = diffCfg.polarRaidDay || 7;
+        const direDay = Math.max(2, bearDay - 1);
+        if (day >= polarDay && r < 0.22) kind = 'polar_bear';
+        else if (day >= bearDay && r < 0.40) kind = 'bear';
+        else if (day >= direDay && r < 0.62) kind = 'dire';
+        else if (day >= 2 && r < 0.74) kind = 'boar';
         spawnBeast(bx, bz, kind, true);
         break;
       }
@@ -6323,6 +6348,7 @@
       const b = beasts[i];
       if (b.slowTimer > 0) b.slowTimer -= dt;
       if (b.fleeTimer > 0) b.fleeTimer -= dt;
+      if (b.provokedTimer > 0) b.provokedTimer -= dt;
       // Find nearest alive survivor (local player if alive, or alive co-op teammates)
       let targetX = player.x, targetZ = player.z, isLocalTarget = !player.dead;
       let distP = player.dead ? 9999 : Math.hypot(player.x - b.x, player.z - b.z);
@@ -6338,7 +6364,7 @@
       }
 
       if (b.passive) {
-        if (distP < 4.2 || b.fleeTimer > 0) {
+        if (distP < 4.5 || (b.fleeTimer > 0 && distP < 10.5)) {
           const fleeAng = Math.atan2(b.x - targetX, b.z - targetZ);
           b.mesh.rotation.y = fleeAng;
           const vx = Math.sin(fleeAng) * b.spd * dt;
@@ -6348,13 +6374,55 @@
           b.mesh.position.set(b.x, Math.abs(Math.sin(performance.now() * 0.022 + i)) * (b.kind === 'rabbit' ? 0.24 : 0.12), b.z);
           animateBeastRig(b, true, i);
         } else {
+          b.fleeTimer = 0;
           b.mesh.position.y = 0;
           animateBeastRig(b, false, i);
         }
         continue;
       }
 
-      if (!b.aggressiveNight && !isNight && distP > 10) continue;
+      // Territorial wild predators (`!b.aggressiveNight`) stay in their own territory and never raid base at night!
+      // If player escapes far away (`distP > leashDist` or `distHome > maxTerritory`), they drop aggro and return home.
+      if (!b.aggressiveNight) {
+        const isBear = b.kind === 'bear' || b.kind === 'polar_bear';
+        const aggroDist = isBear ? 8.2 : 7.5;
+        const leashDist = isBear ? 13.5 : 13.0;
+        const maxTerritory = isBear ? 18.0 : 17.0;
+        const distHome = Math.hypot(b.x - b.homeX, b.z - b.homeZ);
+
+        if (distP > leashDist || distHome > maxTerritory) {
+          b.provokedTimer = 0;
+          if (distHome > 1.2) {
+            const retAng = Math.atan2(b.homeX - b.x, b.homeZ - b.z);
+            b.mesh.rotation.y = retAng;
+            const rSpd = b.spd * 0.65;
+            const vx = Math.sin(retAng) * rSpd * dt;
+            const vz = Math.cos(retAng) * rSpd * dt;
+            if (canWalkAt(b.x + vx, b.z)) b.x += vx;
+            if (canWalkAt(b.x, b.z + vz)) b.z += vz;
+            b.mesh.position.set(b.x, Math.abs(Math.sin(performance.now() * 0.014 + i)) * 0.08, b.z);
+            animateBeastRig(b, true, i);
+          } else {
+            b.mesh.position.y = 0;
+            animateBeastRig(b, false, i);
+          }
+          continue;
+        }
+
+        if (distP > aggroDist && b.provokedTimer <= 0) {
+          b.mesh.position.y = 0;
+          animateBeastRig(b, false, i);
+          continue;
+        }
+      } else {
+        // Night raiders: if the player sprints far out into the wilderness away from base, stop chasing once far away
+        const targetDistFromBase = Math.hypot(targetX - spawnBaseX, targetZ - spawnBaseZ);
+        if (targetDistFromBase > 24 && distP > 16.5 && b.provokedTimer <= 0) {
+          b.mesh.position.y = 0;
+          animateBeastRig(b, false, i);
+          continue;
+        }
+      }
 
       const distFromCenter = Math.hypot(b.x, b.z);
       let goalX = targetX, goalZ = targetZ;
