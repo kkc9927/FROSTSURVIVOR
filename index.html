@@ -715,6 +715,75 @@
     max-width: 92vw; text-align: center;
   }
 
+
+  /* Teammate Revive Floating Button & Soul Beacon Tag */
+  .soul-tag {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(59, 7, 100, 0.92); border: 1.5px solid #e879f9;
+    color: #f5d0fe; padding: 2px 8px; border-radius: 99px;
+    font-size: 0.68rem; font-weight: 900; white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(192, 132, 252, 0.65);
+    animation: pulseLoot 1.1s infinite;
+  }
+  .cmd-btn.revive-ready {
+    background: linear-gradient(135deg, #7e22ce, #db2777) !important;
+    border-color: #f0abfc !important;
+    animation: pulseLoot 0.9s infinite;
+  }
+  .cmd-btn.revive-ready strong, .cmd-btn.revive-ready span { color: #fff !important; }
+
+  /* Ultra-Lightweight P2P Mini-Chat & Quick Pings */
+  #miniChatWrap {
+    position: fixed; bottom: 148px; left: 12px;
+    width: 245px; max-width: 44vw;
+    background: rgba(6, 10, 20, 0.68);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 10px; padding: 5px 7px;
+    z-index: 24; pointer-events: auto;
+    backdrop-filter: blur(4px);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .chat-log {
+    max-height: 68px; overflow-y: auto;
+    font-size: 0.66rem; line-height: 1.32; color: #e2e8f0;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .chat-line strong { color: #38bdf8; }
+  .chat-line.sys { color: #fde047; font-weight: 800; }
+  .quick-pings {
+    display: flex; gap: 3px; flex-wrap: nowrap;
+  }
+  .ping-btn {
+    flex: 1; background: rgba(15, 23, 42, 0.85);
+    border: 1px solid #334b73; color: #bae6fd;
+    border-radius: 5px; padding: 2px 3px;
+    font-size: 0.58rem; font-weight: 800; cursor: pointer;
+    white-space: nowrap; text-align: center;
+  }
+  .ping-btn:active { background: #0284c7; color: #fff; }
+  .chat-input-row {
+    display: flex; gap: 4px;
+  }
+  .chat-inp {
+    flex: 1; min-width: 0; background: rgba(15, 23, 42, 0.85);
+    border: 1px solid #283b5e; border-radius: 5px;
+    color: #f8fafc; font-size: 0.65rem; padding: 3px 6px;
+  }
+  .chat-send-btn {
+    background: #0284c7; border: none; border-radius: 5px;
+    color: #fff; font-size: 0.62rem; font-weight: 800; padding: 3px 7px; cursor: pointer;
+  }
+
+  @media (pointer: coarse), (max-width: 960px), (max-height: 540px) {
+    #miniChatWrap {
+      bottom: 138px; left: 8px;
+      width: 185px; padding: 4px 5px;
+    }
+    .chat-log { max-height: 44px; font-size: 0.58rem; }
+    .ping-btn { font-size: 0.52rem; padding: 2px 1px; }
+    .chat-input-row { display: none; }
+  }
+
   /* Minimap */
   #minimapWrap {
     position: fixed; bottom: 12px; left: 12px;
@@ -934,6 +1003,24 @@
       <strong>🪓</strong>
       <span>공격·채집</span>
     </button>
+  </div>
+
+
+  <!-- ULTRA-LIGHTWEIGHT P2P MINI-CHAT & QUICK PINGS -->
+  <div id="miniChatWrap">
+    <div class="chat-log" id="chatLog">
+      <div class="chat-line sys">💬 동료와 빠른 핑/채팅으로 소통하세요!</div>
+    </div>
+    <div class="quick-pings">
+      <button class="ping-btn" type="button" onclick="sendQuickPing('🔥 모닥불 장작 필요!')">🔥장작</button>
+      <button class="ping-btn" type="button" onclick="sendQuickPing('🐺 야수 습격 온다!')">🐺습격</button>
+      <button class="ping-btn" type="button" onclick="sendQuickPing('🍖 식량 공유해요!')">🍖식량</button>
+      <button class="ping-btn" type="button" onclick="sendQuickPing('🆘 여기 도움 필요!')">🆘도움</button>
+    </div>
+    <div class="chat-input-row">
+      <input class="chat-inp" id="inpChatMsg" placeholder="채팅 입력 [Enter]..." maxlength="40" />
+      <button class="chat-send-btn" id="btnSendChat" type="button">전송</button>
+    </div>
   </div>
 
   <!-- MINIMAP -->
@@ -1755,7 +1842,8 @@
     rawMeat:    { icon: '🥩', name: '생고기',   maxStack: 15, color: 0xef4444 },
     cookedMeat: { icon: '🍖', name: '구운고기', maxStack: 15, color: 0xf97316 },
     stew:       { icon: '🍲', name: '곰스튜',   maxStack: 10, color: 0xfacc15 },
-    potion:     { icon: '🧪', name: '온기비약', maxStack: 10, color: 0xf43f5e }
+    potion:     { icon: '🧪', name: '온기비약', maxStack: 10, color: 0xf43f5e },
+    reviveStone:{ icon: '🔮', name: '부활석',   maxStack: 4,  color: 0xa855f7 }
   };
 
   const MAX_INV_SLOTS = 12; // Total grid visual slots (locked slots open as bag upgrades)
@@ -1871,6 +1959,7 @@
   }
 
   function pickupNearestGroundItem() {
+    if (tryReviveFallenTeammate()) return;
     if (rescueHeli && rescueHeli.state === 'landed' && !rescueHeli.boardedLocal && !player.dead) {
       const dh = Math.hypot(player.x - rescueHeli.padX, player.z - rescueHeli.padZ);
       if (dh < 4.5) {
@@ -2715,27 +2804,27 @@
 
   const DIFFICULTIES = {
     easy: {
-      label: 'EASY', startWood: 24, startStone: 14, startMeat: 4,
+      label: 'EASY', startWood: 24, startStone: 14, startMeat: 4, startRevive: 1,
       coldMult: 0.68, hungerMult: 0.72, fuelMult: 0.72,
       enemyHpMult: 0.72, enemyDmgMult: 0.68, enemySpdMult: 0.88, nightCountBonus: -1
     },
     normal: {
-      label: 'NORMAL', startWood: 16, startStone: 8, startMeat: 2,
+      label: 'NORMAL', startWood: 16, startStone: 8, startMeat: 2, startRevive: 1,
       coldMult: 1.0, hungerMult: 1.0, fuelMult: 1.0,
       enemyHpMult: 1.0, enemyDmgMult: 1.0, enemySpdMult: 1.0, nightCountBonus: 0
     },
     hard: {
-      label: 'HARD', startWood: 14, startStone: 6, startMeat: 2,
+      label: 'HARD', startWood: 14, startStone: 6, startMeat: 2, startRevive: 1,
       coldMult: 1.28, hungerMult: 1.22, fuelMult: 1.22,
       enemyHpMult: 1.35, enemyDmgMult: 1.30, enemySpdMult: 1.08, nightCountBonus: 2
     },
     hell: {
-      label: 'HELL', startWood: 12, startStone: 5, startMeat: 1,
+      label: 'HELL', startWood: 12, startStone: 5, startMeat: 1, startRevive: 0,
       coldMult: 1.55, hungerMult: 1.42, fuelMult: 1.42,
       enemyHpMult: 1.75, enemyDmgMult: 1.65, enemySpdMult: 1.15, nightCountBonus: 4
     },
     nightmare: {
-      label: 'NIGHTMARE', startWood: 10, startStone: 4, startMeat: 1,
+      label: 'NIGHTMARE', startWood: 10, startStone: 4, startMeat: 1, startRevive: 0,
       coldMult: 1.88, hungerMult: 1.68, fuelMult: 1.65,
       enemyHpMult: 2.35, enemyDmgMult: 2.10, enemySpdMult: 1.24, nightCountBonus: 7
     }
@@ -3045,7 +3134,7 @@
         if (data.mapSeed) generateProceduralTerrain(data.mapSeed);
         spawnBaseX = data.spawnX;
         spawnBaseZ = data.spawnZ;
-        launchGameSession(false);
+        launchGameSession(false, data.worldSnap || null);
       }
     } else if (data.type === 'vote') {
       const p = peers.get(data.sender);
@@ -3074,6 +3163,9 @@
         p.hp = data.hp; p.maxHp = data.maxHp;
         p.dead = !!data.dead || p.hp <= 0;
         p.boarded = !!data.boarded;
+        if (!p.dead && fallenBeacons.has(p.id)) {
+          removeFallenBeacon(p.id);
+        }
         if (p.mesh) {
           p.mesh.visible = !p.dead && !p.boarded && getFogStateAt(p.x, p.z) >= 1;
           applyCharacterAppearance(p.mesh, data.wepId || 'basic', data.armId || 'basic', data.bagSlots || 4, data.relId || '');
@@ -3313,6 +3405,22 @@
           }
         }
       }
+    } else if (data.type === 'peer_down') {
+      addFallenBeacon(data.sender, data.nick || '동료', data.x, data.z);
+      appendChatMessage('시스템', `💀 [${data.nick || '동료'}] 님이 쓰러졌습니다! 부활석으로 소생 가능!`, true);
+      showToast(`💀 [${data.nick || '동료'}] 님이 쓰러졌습니다! 다가가서 부활석을 사용하세요!`);
+    } else if (data.type === 'revive_target') {
+      removeFallenBeacon(data.targetId);
+      if (data.targetId === myId) {
+        resurrectSelfFromTeammate(data.rx, data.rz, data.nick || '동료');
+      } else {
+        const rp = peers.get(data.targetId);
+        if (rp) { rp.dead = false; rp.hp = Math.round(rp.maxHp * 0.8); }
+        appendChatMessage('시스템', `✨ [${data.nick || '동료'}] 님이 동료를 부활석으로 소생시켰습니다!`, true);
+      }
+    } else if (data.type === 'chat_msg') {
+      appendChatMessage(data.nick || '동료', data.text || '', false);
+      SoundEngine.playUiClick();
     } else if (data.type === 'game_end_sync') {
       if (running) {
         document.getElementById('heliBanner').classList.add('hidden');
@@ -3540,7 +3648,14 @@
       broadcastNet({ type: 'vote_done', diff: selectedDiffKey });
       sendFullWorldSnapshot();
     }
-    showToast(`🗳️ 난이도 투표 확정: [${diffCfg.label}] 모드로 생존을 시작합니다!`);
+    if (diffCfg.startRevive > 0) {
+      tryAddToInventory('reviveStone', diffCfg.startRevive);
+      appendChatMessage('시스템', `🔮 [${diffCfg.label}] 모드: 동료 소생용 부활석 1개 지급! (혼자 부활 불가)`, true);
+      showToast(`🗳️ [${diffCfg.label}] 확정! 동료 부활용 부활석 1개가 지급되었습니다!`);
+    } else {
+      appendChatMessage('시스템', `💀 [${diffCfg.label}] 모드: 극한 난이도이므로 부활석이 지급되지 않습니다!`, true);
+      showToast(`🗳️ [${diffCfg.label}] 확정! (부활석 없음 · 극한 생존 모드)`);
+    }
   }
 
   document.getElementById('btnConfirmVote').addEventListener('click', () => {
@@ -3631,32 +3746,7 @@
 
   function sendFullWorldSnapshot() {
     if (!inRoom || !isHost) return;
-    broadcastNet({
-      type: 'world_reconcile',
-      fullSync: true,
-      resList: resources.map(r => ({
-        id: r.id, type: r.type,
-        x: Math.round(r.x * 100) / 100,
-        z: Math.round(r.z * 100) / 100
-      })),
-      structs: structures.map(s => ({
-        uid: s.uid, id: s.id, name: s.name,
-        x: s.x, z: s.z, yaw: s.yaw,
-        isBlocker: s.isBlocker, hp: Math.ceil(s.hp), maxHp: s.maxHp, sight: s.sight
-      })),
-      drops: groundItems.map(gi => ({
-        dropId: gi.dropId, id: gi.id, qty: gi.qty,
-        x: Math.round(gi.x * 100) / 100,
-        z: Math.round(gi.z * 100) / 100
-      })),
-      beastList: beasts.map(b => ({
-        id: b.id, kind: b.kind,
-        x: Math.round(b.x * 100) / 100,
-        z: Math.round(b.z * 100) / 100,
-        hp: Math.ceil(b.hp), maxHp: b.maxHp,
-        passive: b.passive
-      }))
-    });
+    broadcastNet({ type: 'world_reconcile', ...buildWorldSnapshotPayload() });
   }
 
   function initWorld(repick = true) {
@@ -3728,6 +3818,105 @@
     }
   }
 
+
+  // --- TEAMMATE-ONLY REVIVE STONE & SOUL BEACON SYSTEM ---
+  const fallenBeacons = new Map(); // peerId -> { peerId, nick, x, z, mesh, ring }
+
+  function createSoulBeaconMesh(bx, bz) {
+    const g = new THREE.Group();
+    g.position.set(bx, 0, bz);
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.46, 0),
+      new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 0.9, roughness: 0.2 })
+    );
+    crystal.position.y = 1.05;
+    g.add(crystal);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.05, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe879f9, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    g.add(ring);
+
+    const light = new THREE.PointLight(0xc084fc, 1.8, 8);
+    light.position.y = 1.5;
+    g.add(light);
+
+    scene.add(g);
+    return { group: g, crystal, ring };
+  }
+
+  function addFallenBeacon(peerId, nick, bx, bz) {
+    removeFallenBeacon(peerId);
+    const built = createSoulBeaconMesh(bx, bz);
+    fallenBeacons.set(peerId, { peerId, nick, x: bx, z: bz, ...built });
+  }
+
+  function removeFallenBeacon(peerId) {
+    const fb = fallenBeacons.get(peerId);
+    if (fb) {
+      scene.remove(fb.group);
+      fallenBeacons.delete(peerId);
+    }
+  }
+
+  function findNearestFallenTeammate(maxDist = 3.8) {
+    let best = null, bestD = maxDist;
+    for (const fb of fallenBeacons.values()) {
+      const d = Math.hypot(fb.x - player.x, fb.z - player.z);
+      if (d < bestD) { bestD = d; best = fb; }
+    }
+    return best;
+  }
+
+  function tryReviveFallenTeammate() {
+    if (player.dead || !inRoom) return false;
+    const target = findNearestFallenTeammate(3.8);
+    if (!target) return false;
+    if (getTotalItemCount('reviveStone') <= 0) {
+      showToast(`🔮 [${target.nick}] 님을 살리려면 인벤토리에 [부활석]이 필요합니다!`);
+      return true;
+    }
+    payCost({ reviveStone: 1 });
+    removeFallenBeacon(target.peerId);
+    SoundEngine.playPickup();
+    SoundEngine.playStokeFire();
+    broadcastNet({ type: 'revive_target', targetId: target.peerId, rx: player.x, rz: player.z });
+    const msg = `✨ [${myNick}] 님이 부활석으로 [${target.nick}] 님을 소생시켰습니다!`;
+    appendChatMessage('시스템', msg, true);
+    showToast(`🔮 부활석 사용! [${target.nick}] 님을 현장에서 즉시 소생시켰습니다!`);
+    return true;
+  }
+
+  function resurrectSelfFromTeammate(rx, rz, saviorNick) {
+    if (!player.dead) return;
+    player.dead = false;
+    player.x = canWalkAt(rx, rz) ? rx : spawnBaseX;
+    player.z = canWalkAt(rx, rz) ? rz : (spawnBaseZ + 2.8);
+    player.hp = Math.round(player.maxHp * 0.80);
+    player.temp = 80;
+    player.hunger = Math.max(player.hunger, 65);
+    playerGroup.visible = true;
+    playerGroup.position.set(player.x, 0, player.z);
+
+    // Restore player HUD controls from spectator state
+    document.getElementById('spectatorBanner').classList.add('hidden');
+    document.querySelector('.bottom-bar').classList.remove('hidden');
+    if (isCoarseDevice) {
+      const joy = document.getElementById('mobileJoystick');
+      const pad = document.getElementById('mobileActionPad');
+      if (joy) joy.style.display = 'block';
+      if (pad) pad.style.display = 'flex';
+    }
+
+    SoundEngine.playPickup();
+    SoundEngine.playStokeFire();
+    appendChatMessage('시스템', `✨ [${saviorNick}] 님의 부활석으로 소생했습니다!`, true);
+    showToast(`🔮 [${saviorNick}] 님이 부활석으로 당신을 소생시켰습니다!`);
+  }
+
   // --- MULTIPLAYER SPECTATOR SYSTEM ---
   let spectateTargetId = null;
 
@@ -3779,9 +3968,13 @@
     if (joy) joy.style.display = 'none';
     if (pad) pad.style.display = 'none';
 
+    if (inRoom) {
+      broadcastNet({ type: 'peer_down', x: player.x, z: player.z });
+      appendChatMessage('시스템', `💀 [${myNick}] 님이 쓰러졌습니다! 동료가 부활석으로 소생시킬 수 있습니다.`, true);
+    }
     document.getElementById('spectatorBanner').classList.remove('hidden');
     cycleSpectateTarget(1);
-    showToast('💀 쓰러졌습니다! 생존한 동료의 화면을 관전합니다.');
+    showToast('💀 쓰러졌습니다! 부활석을 가진 동료가 다가오면 부활할 수 있습니다.');
   }
 
   document.getElementById('btnSpecPrev')?.addEventListener('click', () => cycleSpectateTarget(-1));
@@ -4314,6 +4507,57 @@
   joyEl.addEventListener('touchcancel', resetJoy);
 
 
+
+  // --- ULTRA-LIGHTWEIGHT P2P MINI-CHAT & QUICK PINGS ---
+  function appendChatMessage(senderNick, text, isSys = false) {
+    const log = document.getElementById('chatLog');
+    if (!log) return;
+    const div = document.createElement('div');
+    div.className = 'chat-line' + (isSys ? ' sys' : '');
+    if (isSys) {
+      div.textContent = text;
+    } else {
+      const strong = document.createElement('strong');
+      strong.textContent = `[${senderNick}] `;
+      div.appendChild(strong);
+      div.appendChild(document.createTextNode(text));
+    }
+    log.appendChild(div);
+    while (log.children.length > 24) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function sendChatMessage(rawText) {
+    const msg = (rawText || '').trim().slice(0, 40);
+    if (!msg) return;
+    appendChatMessage(myNick, msg, false);
+    SoundEngine.playUiClick();
+    if (inRoom) {
+      broadcastNet({ type: 'chat_msg', text: msg });
+    }
+  }
+
+  window.sendQuickPing = function(pingText) {
+    sendChatMessage(pingText);
+    showToast(`📢 ${pingText}`);
+  };
+
+  const inpChat = document.getElementById('inpChatMsg');
+  const btnChat = document.getElementById('btnSendChat');
+  btnChat?.addEventListener('click', () => {
+    sendChatMessage(inpChat.value);
+    inpChat.value = '';
+  });
+  inpChat?.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      sendChatMessage(inpChat.value);
+      inpChat.value = '';
+      inpChat.blur();
+    }
+  });
+
   function showToast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg;
@@ -4774,13 +5018,133 @@
   }
 
   // --- 13. MAIN LOOP ---
-  function launchGameSession(asHostStarter = true) {
+  function buildWorldSnapshotPayload() {
+    return {
+      resList: resources.map(r => ({
+        id: r.id, type: r.type,
+        x: Math.round(r.x * 100) / 100,
+        z: Math.round(r.z * 100) / 100
+      })),
+      structs: structures.map(s => ({
+        uid: s.uid, id: s.id, name: s.name,
+        x: s.x, z: s.z, yaw: s.yaw,
+        isBlocker: s.isBlocker, hp: Math.ceil(s.hp), maxHp: s.maxHp, sight: s.sight
+      })),
+      drops: groundItems.map(gi => ({
+        dropId: gi.dropId, id: gi.id, qty: gi.qty,
+        x: Math.round(gi.x * 100) / 100,
+        z: Math.round(gi.z * 100) / 100
+      })),
+      beastList: beasts.map(b => ({
+        id: b.id, kind: b.kind,
+        x: Math.round(b.x * 100) / 100,
+        z: Math.round(b.z * 100) / 100,
+        hp: Math.ceil(b.hp), maxHp: b.maxHp,
+        passive: b.passive
+      }))
+    };
+  }
+
+  function applyWorldSnapshotPayload(snap) {
+    if (!snap) return;
+    if (Array.isArray(snap.resList)) {
+      const validRes = new Set();
+      for (const sr of snap.resList) {
+        validRes.add(sr.id);
+        if (!resources.some(r => r.id === sr.id)) {
+          const node = sr.type === 'tree' ? createPineTree(sr.x, sr.z)
+            : (sr.type === 'rock' ? createRock(sr.x, sr.z)
+            : (sr.type === 'crystal' ? createCrystalNode(sr.x, sr.z)
+            : createBerryBush(sr.x, sr.z)));
+          registerResourceNode(node, sr.id);
+        }
+      }
+      for (let i = resources.length - 1; i >= 0; i--) {
+        if (!validRes.has(resources[i].id)) {
+          scene.remove(resources[i].mesh);
+          resources.splice(i, 1);
+        }
+      }
+    }
+    if (Array.isArray(snap.beastList)) {
+      const validBeasts = new Set();
+      for (const sb of snap.beastList) {
+        validBeasts.add(sb.id);
+        let lb = beasts.find(x => x.id === sb.id);
+        if (!lb) {
+          spawnBeast(sb.x, sb.z, sb.kind, !sb.passive, sb.id, sb.hp, sb.maxHp);
+        } else {
+          lb.tx = sb.x; lb.tz = sb.z; lb.hp = sb.hp; lb.maxHp = sb.maxHp;
+        }
+      }
+      for (let i = beasts.length - 1; i >= 0; i--) {
+        if (!validBeasts.has(beasts[i].id)) {
+          scene.remove(beasts[i].mesh);
+          beasts.splice(i, 1);
+        }
+      }
+    }
+    if (Array.isArray(snap.structs)) {
+      const validStructs = new Set();
+      for (const ss of snap.structs) {
+        validStructs.add(ss.uid);
+        let localS = structures.find(x => x.uid === ss.uid);
+        if (!localS) {
+          const mesh = buildStructureMesh(ss.id, false);
+          mesh.position.set(ss.x, 0, ss.z);
+          mesh.rotation.y = ss.yaw;
+          scene.add(mesh);
+          localS = {
+            uid: ss.uid, id: ss.id, name: ss.name, mesh, x: ss.x, z: ss.z, yaw: ss.yaw,
+            isBlocker: ss.isBlocker, hp: ss.hp, maxHp: ss.maxHp, sight: ss.sight, cd: 0, prodTimer: 0
+          };
+          structures.push(localS);
+          if (ss.id === 'rescue_beacon') triggerRescueHelicopterEvent(ss.x, ss.z);
+        } else {
+          localS.hp = ss.hp;
+        }
+      }
+      for (let i = structures.length - 1; i >= 0; i--) {
+        if (!validStructs.has(structures[i].uid)) {
+          scene.remove(structures[i].mesh);
+          structures.splice(i, 1);
+        }
+      }
+    }
+    if (Array.isArray(snap.drops)) {
+      const validDrops = new Set();
+      for (const sd of snap.drops) {
+        validDrops.add(sd.dropId);
+        const localD = groundItems.find(x => x.dropId === sd.dropId);
+        if (!localD) {
+          spawnGroundDrop(sd.id, sd.qty, sd.x, sd.z, { dropId: sd.dropId, x: sd.x, z: sd.z });
+        } else {
+          localD.qty = sd.qty;
+        }
+      }
+      for (let i = groundItems.length - 1; i >= 0; i--) {
+        if (!validDrops.has(groundItems[i].dropId)) {
+          scene.remove(groundItems[i].mesh);
+          groundItems.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  let worldInitializedFlag = false;
+  function launchGameSession(asHostStarter = true, initialSnap = null) {
     myNick = document.getElementById('inpNick').value.trim() || '생존자';
     closeRoomModal();
     document.getElementById('startOverlay').classList.add('hidden');
     document.getElementById('hud').classList.remove('hidden');
     if (asHostStarter) pickRandomStartLocation();
-    initWorld(false);
+    if (!worldInitializedFlag) {
+      initWorld(false);
+      worldInitializedFlag = true;
+    }
+    if (initialSnap) {
+      applyWorldSnapshotPayload(initialSnap);
+    }
     running = true;
     lastTime = performance.now();
     openDifficultyVote();
@@ -4808,7 +5172,12 @@
         cdBox.classList.add('hidden');
         document.getElementById('btnLeaveRoom').disabled = false;
         if (asHostInitiator && inRoom) {
-          broadcastNet({ type: 'start_game', mapSeed, spawnX: spawnBaseX, spawnZ: spawnBaseZ });
+          if (!worldInitializedFlag) {
+            initWorld(false);
+            worldInitializedFlag = true;
+          }
+          const snap = buildWorldSnapshotPayload();
+          broadcastNet({ type: 'start_game', mapSeed, spawnX: spawnBaseX, spawnZ: spawnBaseZ, worldSnap: snap });
         }
         launchGameSession(false);
       }
@@ -5061,11 +5430,16 @@
       if (berryCount < 28) tryRespawnNode(createBerryBush, 6.5, 45.0);
     }
 
-    // Animate Ground Dropped Items (Gentle Bobbing & Rotation)
+    // Animate Ground Dropped Items & Fallen Teammate Soul Beacons
     for (const gi of groundItems) {
       gi.phase += dt * 3.5;
       gi.mesh.position.y = 0.38 + Math.sin(gi.phase) * 0.1;
       gi.mesh.children[0].rotation.y += dt * 2.0;
+    }
+    for (const fb of fallenBeacons.values()) {
+      fb.crystal.rotation.y += dt * 2.4;
+      fb.crystal.position.y = 1.05 + Math.sin(performance.now() * 0.006) * 0.15;
+      fb.ring.scale.setScalar(1 + Math.sin(performance.now() * 0.008) * 0.12);
     }
 
     // Automatic Resource Production Buildings (Host authoritative in co-op; drops directly to shared ground)
@@ -5576,6 +5950,13 @@
       </div>`;
     }
 
+    // 5. Fallen Teammate Soul Beacons
+    for (const fb of fallenBeacons.values()) {
+      const fPos = toScreenPos(fb.x, 1.85, fb.z);
+      if (!fPos || fPos.x < -60 || fPos.x > window.innerWidth + 60 || fPos.y < -20 || fPos.y > window.innerHeight + 20) continue;
+      html += `<div class="soul-tag" style="left:${fPos.x.toFixed(1)}px;top:${fPos.y.toFixed(1)}px;">🔮 ${fb.nick} 쓰러짐 [E 소생]</div>`;
+    }
+
     layer.innerHTML = html;
   }
 
@@ -5605,12 +5986,23 @@
     const pickSub = document.getElementById('lblPickupSub');
     const mobPickBtnEl = document.getElementById('btnMobPickup');
     const mobPickLblEl = document.getElementById('lblMobPickup');
-    if (nearDrop) {
+    const nearFallen = !player.dead ? findNearestFallenTeammate(3.8) : null;
+    if (nearFallen) {
+      pickBtn.classList.remove('has-loot');
+      pickBtn.classList.add('revive-ready');
+      pickSub.textContent = getTotalItemCount('reviveStone') > 0
+        ? `[E] 🔮 ${nearFallen.nick} 소생`
+        : `🔮 부활석 필요`;
+      if (mobPickBtnEl) { mobPickBtnEl.classList.add('has-loot'); }
+      if (mobPickLblEl) { mobPickLblEl.textContent = `🔮소생`; }
+    } else if (nearDrop) {
+      pickBtn.classList.remove('revive-ready');
       pickBtn.classList.add('has-loot');
       pickSub.textContent = `[E] ${ITEM_META[nearDrop.id].name} x${nearDrop.qty}`;
       if (mobPickBtnEl) mobPickBtnEl.classList.add('has-loot');
       if (mobPickLblEl) mobPickLblEl.textContent = `줍기(${nearDrop.qty})`;
     } else {
+      pickBtn.classList.remove('revive-ready');
       pickBtn.classList.remove('has-loot');
       pickSub.textContent = `[E] 주변 없음`;
       if (mobPickBtnEl) mobPickBtnEl.classList.remove('has-loot');
