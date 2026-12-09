@@ -980,7 +980,7 @@
     <div class="panel day-box">
       <div style="display:flex; justify-content:center; align-items:center; gap:5px; flex-wrap:wrap;">
         <div class="day-title" id="txtDayPhase">DAY 1 / 10 · 낮 [NORMAL]</div>
-        <button class="fs-btn" id="btnHudSound" style="padding:2px 6px; font-size:0.62rem; background:linear-gradient(135deg,#059669,#0d9488); border-color:#6ee7b7;">🔊</button><button class="fs-btn" id="btnHudFullscreen" style="padding:2px 6px; font-size:0.62rem;">⛶ 전체</button>
+        <button class="fs-btn" id="btnToggleDropLabels" style="padding:2px 6px; font-size:0.62rem; background:linear-gradient(135deg,#7c3aed,#6d28d9); border-color:#c4b5fd;" title="바닥 아이템 이름표 켜기/끄기">🏷️ 이름ON</button><button class="fs-btn" id="btnHudSound" style="padding:2px 6px; font-size:0.62rem; background:linear-gradient(135deg,#059669,#0d9488); border-color:#6ee7b7;">🔊</button><button class="fs-btn" id="btnHudFullscreen" style="padding:2px 6px; font-size:0.62rem;">⛶ 전체</button>
         <button class="fs-btn" id="btnHudExit" style="padding:2px 6px; font-size:0.62rem; background:linear-gradient(135deg,#dc2626,#991b1b); border-color:#fca5a5;">🚪 나가기</button>
       </div>
       <div class="day-sub" id="txtPhaseSub">밤까지 01:55 남음</div>
@@ -2016,6 +2016,27 @@
   }
 
   // --- 5. INVENTORY DRAG-TO-DROP UI ---
+
+  let showDropLabels = true;
+  function isOverlayOrBuildMenuOpen() {
+    const drawerOpen = !document.getElementById('menuDrawer').classList.contains('hidden');
+    const voteOpen = !document.getElementById('voteOverlay').classList.contains('hidden');
+    const exitOpen = !document.getElementById('exitConfirmModal').classList.contains('hidden');
+    return drawerOpen || voteOpen || exitOpen || !!placingBuilding;
+  }
+
+  document.getElementById('btnToggleDropLabels')?.addEventListener('click', () => {
+    showDropLabels = !showDropLabels;
+    const btn = document.getElementById('btnToggleDropLabels');
+    if (btn) {
+      btn.textContent = showDropLabels ? '🏷️ 이름ON' : '🏷️ 이름OFF';
+      btn.style.opacity = showDropLabels ? '1' : '0.68';
+    }
+    SoundEngine.playUiClick();
+    renderWorldLabels();
+    showToast(showDropLabels ? '🏷️ 바닥 아이템 이름표를 표시합니다.' : '🏷️ 바닥 아이템 이름표를 숨겼습니다.');
+  });
+
   let draggedSlotIndex = null;
 
   function renderInventoryUI() {
@@ -4010,6 +4031,8 @@
     document.getElementById('menuDrawer').classList.add('hidden');
     document.getElementById('placeText').textContent = `[${bDef.name}] 지면 클릭으로 건설 · [R] 회전`;
     document.getElementById('placeBanner').classList.remove('hidden');
+    updateFogOfWar();
+    renderWorldLabels();
   }
 
   function rotateGhost() {
@@ -4022,6 +4045,8 @@
     placingBuilding = null;
     if (ghostMesh) { scene.remove(ghostMesh); ghostMesh = null; }
     document.getElementById('placeBanner').classList.add('hidden');
+    updateFogOfWar();
+    renderWorldLabels();
   }
 
   document.getElementById('btnConfirmPlace').addEventListener('click', () => {
@@ -4442,6 +4467,8 @@
       t.classList.toggle('active', t.dataset.tab === tab);
     });
     document.getElementById('menuDrawer').classList.remove('hidden');
+    updateFogOfWar();
+    renderWorldLabels();
     renderDrawer();
   }
   document.querySelectorAll('.d-tab[data-tab]').forEach(btn => {
@@ -4449,6 +4476,8 @@
   });
   document.getElementById('btnCloseDrawer').addEventListener('click', () => {
     document.getElementById('menuDrawer').classList.add('hidden');
+    updateFogOfWar();
+    renderWorldLabels();
   });
   document.getElementById('btnOpenBuild').addEventListener('click', () => openDrawer('build_tech'));
   document.getElementById('btnOpenCraft').addEventListener('click', () => openDrawer('craft_mat'));
@@ -4989,7 +5018,8 @@
 
     for (const tp of terrainProps) tp.mesh.visible = getFogStateAt(tp.x, tp.z) >= 1;
     for (const r of resources) r.mesh.visible = getFogStateAt(r.x, r.z) >= 1;
-    for (const gi of groundItems) gi.mesh.visible = getFogStateAt(gi.x, gi.z) >= 1;
+    const hideDropsForMenu = isOverlayOrBuildMenuOpen();
+    for (const gi of groundItems) gi.mesh.visible = !hideDropsForMenu && getFogStateAt(gi.x, gi.z) >= 1;
     for (const b of beasts) b.mesh.visible = getFogStateAt(b.x, b.z) === 2;
   }
 
@@ -5946,13 +5976,15 @@
     if (!layer) return;
     let html = '';
 
-    // 1. Ground Dropped Items small labels
-    for (const gi of groundItems) {
-      if (!gi.mesh.visible) continue;
-      const pos = toScreenPos(gi.x, gi.mesh.position.y + 0.55, gi.z);
-      if (!pos || pos.x < -40 || pos.x > window.innerWidth + 40 || pos.y < -20 || pos.y > window.innerHeight + 20) continue;
-      const meta = ITEM_META[gi.id];
-      html += `<div class="drop-tag" style="left:${pos.x.toFixed(1)}px;top:${pos.y.toFixed(1)}px;">${meta.icon} ${meta.name} x${gi.qty}</div>`;
+    // 1. Ground Dropped Items small labels (hidden if toggled off or if build/craft menu is open)
+    if (showDropLabels && !isOverlayOrBuildMenuOpen()) {
+      for (const gi of groundItems) {
+        if (!gi.mesh.visible) continue;
+        const pos = toScreenPos(gi.x, gi.mesh.position.y + 0.55, gi.z);
+        if (!pos || pos.x < -40 || pos.x > window.innerWidth + 40 || pos.y < -20 || pos.y > window.innerHeight + 20) continue;
+        const meta = ITEM_META[gi.id];
+        html += `<div class="drop-tag" style="left:${pos.x.toFixed(1)}px;top:${pos.y.toFixed(1)}px;">${meta.icon} ${meta.name} x${gi.qty}</div>`;
+      }
     }
 
     // 2. Remote Co-op Teammates Labels & HP Bars
