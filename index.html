@@ -5598,8 +5598,16 @@
         mctx.fillRect(toMini(b.x) - 1.5, toMini(b.z) - 1.5, 3, 3);
       }
     }
-    mctx.fillStyle = '#4ade80';
-    mctx.beginPath(); mctx.arc(toMini(player.x), toMini(player.z), 3, 0, Math.PI * 2); mctx.fill();
+    if (!player.dead && !(rescueHeli && rescueHeli.boardedLocal)) {
+      mctx.fillStyle = '#4ade80';
+      mctx.beginPath(); mctx.arc(toMini(player.x), toMini(player.z), 3, 0, Math.PI * 2); mctx.fill();
+    }
+    if (rescueHeli) {
+      mctx.fillStyle = '#fde047';
+      mctx.beginPath();
+      mctx.arc(toMini(rescueHeli.group.position.x), toMini(rescueHeli.group.position.z), 4.2, 0, Math.PI * 2);
+      mctx.fill();
+    }
   }
 
   // --- 13. MAIN LOOP ---
@@ -6155,20 +6163,14 @@
         }
       }
 
-      if (rescueHeli && rescueHeli.state === 'takeoff') {
-        // Keep camera watching the helipad sky so the helicopter flies slowly all the way off the screen edge!
-        const watchX = rescueHeli.padX + 4.5;
-        const watchZ = rescueHeli.padZ - 3.5;
-        camera.position.lerp(new THREE.Vector3(watchX + camOffset.x * 1.08, camOffset.y + 3.0, watchZ + camOffset.z * 1.08), dt * 2.5);
-        camera.lookAt(watchX, 4.5, watchZ);
-      } else if (rescueHeli && rescueHeli.boardedLocal) {
+      if (rescueHeli && rescueHeli.boardedLocal && rescueHeli.state !== 'takeoff') {
         camera.position.lerp(new THREE.Vector3(rescueHeli.padX + camOffset.x, camOffset.y, rescueHeli.padZ + camOffset.z), dt * 5);
         camera.lookAt(rescueHeli.padX, 1.2, rescueHeli.padZ);
-      } else {
+      } else if (!rescueHeli || rescueHeli.state !== 'takeoff') {
         camera.position.lerp(new THREE.Vector3(player.x + camOffset.x, camOffset.y, player.z + camOffset.z), dt * 6);
         camera.lookAt(player.x, 0.8, player.z);
       }
-    } else {
+    } else if (!rescueHeli || rescueHeli.state !== 'takeoff') {
       // Spectator Camera follows selected alive teammate
       const alive = getAlivePeers();
       if (alive.length > 0) {
@@ -6179,6 +6181,14 @@
           camera.lookAt(target.x, 0.8, target.z);
         }
       }
+    }
+
+    // Lock camera directly onto the Rescue Helicopter for everyone once takeoff begins!
+    if (rescueHeli && rescueHeli.state === 'takeoff') {
+      const hp = rescueHeli.group.position;
+      const desiredCam = new THREE.Vector3(hp.x + camOffset.x * 0.92, hp.y + camOffset.y * 0.88, hp.z + camOffset.z * 0.92);
+      camera.position.lerp(desiredCam, Math.min(1, dt * 6.5));
+      camera.lookAt(hp.x, hp.y + 1.2, hp.z);
     }
 
     // Rescue Helicopter Flight, Landing, Boarding & Takeoff Sequence
@@ -6247,19 +6257,23 @@
         }
       } else if (rescueHeli.state === 'takeoff') {
         rescueHeli.takeoffTimer += dt;
-        // Gentle, cinematic lift-off and slow flight all the way past the edge of the screen
-        const climbSpd = Math.min(5.2, 1.6 + rescueHeli.takeoffTimer * 0.75);
-        const fwdSpd   = Math.min(7.8, 1.2 + rescueHeli.takeoffTimer * 1.45);
-        rescueHeli.group.position.y += climbSpd * dt;
+        // Camera locks onto helicopter as it climbs to cruising altitude and flies all the way to the map edge!
+        const targetAlt = 11.5;
+        if (rescueHeli.group.position.y < targetAlt) {
+          const climbSpd = Math.min(5.5, 2.2 + rescueHeli.takeoffTimer * 1.4);
+          rescueHeli.group.position.y = Math.min(targetAlt, rescueHeli.group.position.y + climbSpd * dt);
+        }
+        const fwdSpd = Math.min(24.0, 4.5 + rescueHeli.takeoffTimer * 5.2);
         rescueHeli.group.position.x += fwdSpd * 0.78 * dt;
         rescueHeli.group.position.z -= fwdSpd * 0.62 * dt;
         rescueHeli.group.rotation.y = Math.atan2(0.78, -0.62);
-        rescueHeli.group.rotation.x = Math.min(0.18, rescueHeli.takeoffTimer * 0.05);
+        rescueHeli.group.rotation.x = Math.min(0.22, rescueHeli.takeoffTimer * 0.08);
 
-        const scrPos = toScreenPos(rescueHeli.group.position.x, rescueHeli.group.position.y + 1.2, rescueHeli.group.position.z);
-        const offScreen = !scrPos || scrPos.x > window.innerWidth + 110 || scrPos.x < -110 || scrPos.y < -110 || scrPos.y > window.innerHeight + 110;
+        const hx = rescueHeli.group.position.x;
+        const hz = rescueHeli.group.position.z;
+        const reachedMapEdge = Math.abs(hx) >= HALF_MAP + 4 || Math.abs(hz) >= HALF_MAP + 4;
 
-        if ((offScreen && rescueHeli.takeoffTimer >= 3.2) || rescueHeli.takeoffTimer >= 7.5) {
+        if (reachedMapEdge || rescueHeli.takeoffTimer >= 14.0) {
           const endTitleStr = '🎉 전원 헬리콥터 탑승 · 혹한 탈출 성공!';
           const endStatsStr = `[${diffCfg.label}] ${day}일차에 모든 생존자가 구조 헬리콥터를 타고 무사히 생환했습니다!`;
           if (inRoom && isHost) {
