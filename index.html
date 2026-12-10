@@ -1211,8 +1211,8 @@
       <span id="lblPickupSub">[E] 주변 없음</span>
     </div>
     <div class="cmd-btn food" id="btnEat">
-      <strong>🍲 식사 / 물약</strong>
-      <span>[1] 스튜·고기·약</span>
+      <strong>🍖 식사하기</strong>
+      <span>[1] 구운고기 섭취</span>
     </div>
     <div class="cmd-btn fire" id="btnStoke">
       <strong>🔥 장작 & 조리</strong>
@@ -1991,15 +1991,14 @@
     wood:       { icon: '🪵', name: '원목',     maxStack: 30, color: 0x92400e },
     stone:      { icon: '🪨', name: '원석',     maxStack: 30, color: 0x64748b },
     leather:    { icon: '🧶', name: '가죽',     maxStack: 20, color: 0xb45309 },
+    bone:       { icon: '🦴', name: '뼈',       maxStack: 25, color: 0xf1f5f9 },
     crystal:    { icon: '💎', name: '마력석',   maxStack: 20, color: 0x38bdf8 },
     plank:      { icon: '🪚', name: '판자',     maxStack: 30, color: 0xd97706 },
     brick:      { icon: '🧱', name: '벽돌',     maxStack: 30, color: 0x94a3b8 },
     iron:       { icon: '⚙️', name: '철괴',     maxStack: 25, color: 0xe2e8f0 },
     core:       { icon: '🔮', name: '정령핵',   maxStack: 15, color: 0xc084fc },
-    rawMeat:    { icon: '🥩', name: '생고기',   maxStack: 15, color: 0xef4444 },
-    cookedMeat: { icon: '🍖', name: '구운고기', maxStack: 15, color: 0xf97316 },
-    stew:       { icon: '🍲', name: '곰스튜',   maxStack: 10, color: 0xfacc15 },
-    potion:     { icon: '🧪', name: '온기비약', maxStack: 10, color: 0xf43f5e },
+    rawMeat:    { icon: '🥩', name: '생고기',   maxStack: 20, color: 0xef4444 },
+    cookedMeat: { icon: '🍖', name: '구운고기', maxStack: 20, color: 0xf97316 },
     reviveStone:{ icon: '🔮', name: '부활석',   maxStack: 4,  color: 0xa855f7 }
   };
 
@@ -2266,11 +2265,7 @@
       cost: { wood: 12, stone: 4 }, sight: 7,
       badges: ['필수 1단계 건물', '가죽배낭·판자·벽돌 해금']
     },
-    {
-      id: 'cooking_pot', icon: '🍲', cat: 'tech', tier: 1, name: '야전 취사 화덕', req: 'workbench',
-      cost: { plank: 4, stone: 6 }, sight: 6,
-      badges: ['영양 스튜·온기 비약 조리']
-    },
+
     {
       id: 'sub_campfire', icon: '🏕️', cat: 'tech', tier: 1, name: '전초 모닥불', req: null,
       cost: { wood: 14, stone: 6 }, sight: 10,
@@ -2297,9 +2292,9 @@
       badges: ['필수 3단계 건물', '대형배낭·미늘창·발리스타 해금']
     },
     {
-      id: 'greenhouse', icon: '🌿', cat: 'tech', tier: 3, name: '설원 온실 농장', req: 'cooking_pot',
+      id: 'greenhouse', icon: '🌿', cat: 'tech', tier: 3, name: '설원 온실 농장', req: 'smeltery',
       cost: { plank: 10, brick: 8, iron: 3 }, sight: 7,
-      badges: ['14초마다 식량+2 자동수확']
+      badges: ['14초마다 구운고기+2 자동수확']
     },
     {
       id: 'arcane_lab', icon: '🔮', cat: 'tech', tier: 4, name: 'STEP 4. 고대 마력 공방', req: 'forge',
@@ -2317,6 +2312,11 @@
       id: 'wood_wall', icon: '🪵', cat: 'def', tier: 1, name: '통나무 방어벽 (길막)', req: null,
       cost: { wood: 8 }, sight: 5,
       badges: ['HP 280', '협곡 길목 차단']
+    },
+    {
+      id: 'bone_wall', icon: '🦴', cat: 'def', tier: 1, name: '야수 뼈 방책 (길막)', req: 'workbench',
+      cost: { wood: 6, bone: 4 }, sight: 5,
+      badges: ['HP 480', '가시뼈 강화 길막']
     },
     {
       id: 'stone_wall', icon: '🧱', cat: 'def', tier: 2, name: '화강암 석조 성벽', req: 'smeltery',
@@ -2355,8 +2355,6 @@
     { id: 'c_plank', icon: '🪚', cat: 'mat', tier: 1, name: '목재 판자 x3', req: 'workbench', cost: { wood: 6 }, badges: ['건축 핵심 재료'] },
     { id: 'c_brick', icon: '🧱', cat: 'mat', tier: 1, name: '석재 벽돌 x3', req: 'workbench', cost: { stone: 6 }, badges: ['석조·포탑 재료'] },
     { id: 'c_leather', icon: '🧶', cat: 'mat', tier: 1, name: '무두질 가죽 x2', req: 'workbench', cost: { rawMeat: 2, wood: 4 }, badges: ['가방·방한복 재료'] },
-    { id: 'c_stew', icon: '🍲', cat: 'mat', tier: 1, name: '영양 곰고기 스튜 x2', req: 'cooking_pot', cost: { rawMeat: 2, wood: 3 }, badges: ['허기 +75', '체력 +50'] },
-    { id: 'c_potion', icon: '🧪', cat: 'mat', tier: 1, name: '화염 온기 비약 x2', req: 'cooking_pot', cost: { crystal: 1, rawMeat: 1 }, badges: ['체온 +65', '체력 +35'] },
     { id: 'c_iron', icon: '⚙️', cat: 'mat', tier: 2, name: '제련된 철괴 x2', req: 'smeltery', cost: { stone: 8, wood: 6 }, badges: ['3티어 강철 재료'] },
     { id: 'c_core', icon: '🔮', cat: 'mat', tier: 2, name: '고대 정령핵 x1', req: 'smeltery', cost: { crystal: 3, iron: 2 }, badges: ['4티어 마법 재료'] },
 
@@ -2372,8 +2370,13 @@
       badges: ['인벤토리 최대 12칸 확장!']
     },
     {
+      id: 'w_bone_spear', icon: '🦴', cat: 'eq', tier: 1, slot: 'weapon', name: '야수 뼈 투창', req: 'workbench',
+      cost: { plank: 3, bone: 4, leather: 1 }, stats: { atk: 46, gather: 1, range: 3.4 },
+      badges: ['공격력 46', '사거리 3.4m · 사냥 특화']
+    },
+    {
       id: 'w_hunting_bow', icon: '🏹', cat: 'eq', tier: 1, slot: 'weapon', name: '설원 사냥꾼 활', req: 'workbench',
-      cost: { plank: 4, leather: 2 }, stats: { atk: 38, gather: 1, range: 7.2, cd: 0.52, ranged: true },
+      cost: { plank: 4, leather: 1, bone: 2 }, stats: { atk: 38, gather: 1, range: 7.2, cd: 0.52, ranged: true },
       badges: ['원거리 화살 (7.2m)', '공격력 38', '사격 쿨타임 0.52초']
     },
     {
@@ -2392,9 +2395,19 @@
       badges: ['최대체력 165', '추위저항 +28%']
     },
     {
+      id: 'a_bone_armor', icon: '💀', cat: 'eq', tier: 2, slot: 'armor', name: '곰뼈 전사 중갑', req: 'workbench',
+      cost: { bone: 6, leather: 4, plank: 2 }, stats: { maxHp: 200, coldResist: 0.62 },
+      badges: ['최대체력 200', '추위저항 +38%']
+    },
+    {
       id: 'r_hunter_ring', icon: '👢', cat: 'eq', tier: 1, slot: 'relic', name: '사냥꾼의 신속 부츠', req: 'workbench',
       cost: { leather: 3, brick: 3 }, stats: { spdMult: 1.22, warmBonus: 0 },
       badges: ['이동속도 +22%']
+    },
+    {
+      id: 'r_bone_totem', icon: '🦴', cat: 'eq', tier: 2, slot: 'relic', name: '야수 뼈 토템 부적', req: 'workbench',
+      cost: { bone: 5, leather: 2, crystal: 1 }, stats: { spdMult: 1.18, warmBonus: 1.0 },
+      badges: ['이동속도 +18%', '체온 서서히 회복']
     },
     {
       id: 'w_spear', icon: '🔱', cat: 'eq', tier: 3, slot: 'weapon', name: '용사냥꾼 미늘창', req: 'forge',
@@ -2562,6 +2575,15 @@
       halo.rotation.x = Math.PI / 2; halo.position.y = 2.65; g.add(halo);
       const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.72, 0), wrapMat(0x38bdf8, 0.15, 0.3, 0x0284c7, 0.95));
       crystal.position.y = 3.15; g.add(crystal);
+    } else if (typeId === 'bone_wall') {
+      for (let i = -2; i <= 2; i++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 2.2, 6), wrapMat(0x78350f));
+        log.position.set(i * 0.52, 1.1, 0); log.castShadow = !isGhost; g.add(log);
+        const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.65, 5), wrapMat(0xf8fafc, 0.4));
+        tusk.position.set(i * 0.52, 2.45, 0.12); tusk.rotation.x = 0.28; g.add(tusk);
+      }
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, 0.68), wrapMat(0xe2e8f0));
+      rib.position.y = 1.25; g.add(rib);
     } else if (typeId === 'wood_wall') {
       // Sharpened Log Palisade Wall with horizontal crossbeam
       for (let i = -2; i <= 2; i++) {
@@ -2785,6 +2807,20 @@
       boltTip.rotation.x = Math.PI / 2;
       boltTip.position.set(0, 0.08, 1.02);
       wg.add(stock, prod, boltTip);
+    } else if (wepId === 'w_bone_spear') {
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.045, 1.85, 6),
+        new THREE.MeshStandardMaterial({ color: 0x78350f })
+      );
+      shaft.rotation.x = Math.PI / 2;
+      shaft.position.set(0, 0.05, 0.58);
+      const boneTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.13, 0.48, 5),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+      );
+      boneTip.rotation.x = Math.PI / 2;
+      boneTip.position.set(0, 0.05, 1.62);
+      wg.add(shaft, boneTip);
     } else if (wepId === 'w_spear') {
       // Long Dragon-Hunter Halberd / Spear
       const shaft = new THREE.Mesh(
@@ -3001,6 +3037,14 @@
         u.hood.material.color.setHex(0x92400e);
         u.pauldronL.visible = false;
         u.pauldronR.visible = false;
+      } else if (armId === 'a_bone_armor') {
+        u.body.material.color.setHex(0x57534e);
+        u.cloak.material.color.setHex(0xf1f5f9);
+        u.hood.material.color.setHex(0x78350f);
+        u.pauldronL.material.color.setHex(0xf8fafc);
+        u.pauldronR.material.color.setHex(0xf8fafc);
+        u.pauldronL.visible = true;
+        u.pauldronR.visible = true;
       } else if (armId === 'a_bear_armor') {
         u.body.material.color.setHex(0x451a03);
         u.cloak.material.color.setHex(0xd6d3d1);
@@ -3045,7 +3089,9 @@
     // 4. Relic Visual
     if (u.lastRel !== (relId || '')) {
       u.lastRel = relId || '';
-      u.relicOrb.visible = relId === 'r_flame_amulet';
+      u.relicOrb.visible = relId === 'r_flame_amulet' || relId === 'r_bone_totem';
+      if (relId === 'r_bone_totem') u.relicOrb.material.color.setHex(0xf8fafc);
+      else u.relicOrb.material.color.setHex(0xf97316);
     }
   }
 
@@ -4496,11 +4542,11 @@
       const hpMap = {
         workbench: 240, cooking_pot: 220, smeltery: 320, lumber_mill: 340, quarry: 360,
         forge: 380, greenhouse: 320, arcane_lab: 420,
-        wood_wall: 280, stone_wall: 750, steel_wall: 1500,
+        wood_wall: 280, bone_wall: 480, stone_wall: 750, steel_wall: 1500,
         watchtower: 340, flame_tower: 420, ballista_tower: 520, tesla_tower: 640,
         rescue_beacon: 1200
       };
-      const isBlocker = ['wood_wall', 'stone_wall', 'steel_wall'].includes(bDef.id);
+      const isBlocker = ['wood_wall', 'bone_wall', 'stone_wall', 'steel_wall'].includes(bDef.id);
       const uid = `st_${myId}_${Date.now()}_${structures.length}`;
       structures.push({
         uid, id: bDef.id, name: bDef.name, mesh, x: bx, z: bz, yaw,
@@ -4525,8 +4571,10 @@
       return;
     }
 
-    if (!['wood_wall', 'stone_wall', 'steel_wall'].includes(bDef.id) || !hasCost(bDef.cost)) {
+    if (bDef.cat !== 'def' || !hasCost(bDef.cost)) {
       cancelPlacement();
+    } else {
+      showToast(`🏗️ [${bDef.name}] 연속 건설 가능! 다음 위치를 클릭하세요.`);
     }
     renderDrawer();
   }
@@ -4698,8 +4746,6 @@
     else if (id === 'c_leather') giveOrDropItem('leather', 2, player.x, player.z);
     else if (id === 'c_iron') giveOrDropItem('iron', 2, player.x, player.z);
     else if (id === 'c_core') giveOrDropItem('core', 1, player.x, player.z);
-    else if (id === 'c_stew') giveOrDropItem('stew', 2, player.x, player.z);
-    else if (id === 'c_potion') giveOrDropItem('potion', 2, player.x, player.z);
     else if (r.slot === 'bag') {
       player.bagSlots = Math.max(player.bagSlots, r.stats.slots);
       player.bagName = r.name.split(' (')[0];
@@ -4974,37 +5020,20 @@
   }
 
   function eatFood() {
-    if (player.temp < 45 && getTotalItemCount('potion') > 0) {
-      payCost({ potion: 1 });
-      player.temp = Math.min(100, player.temp + 65);
-      player.hp = Math.min(player.maxHp, player.hp + 35);
-      SoundEngine.playEat(true);
-      showToast('🧪 화염 온기 비약 복용! 체온 +65, 체력 +35 회복');
-    } else if (getTotalItemCount('stew') > 0) {
-      payCost({ stew: 1 });
-      player.hunger = Math.min(100, player.hunger + 75);
-      player.hp = Math.min(player.maxHp, player.hp + 50);
-      SoundEngine.playEat(false);
-      showToast('🍲 영양 곰고기 스튜 섭취! 허기 +75, 체력 +50 회복');
-    } else if (getTotalItemCount('cookedMeat') > 0) {
+    if (getTotalItemCount('cookedMeat') > 0) {
       payCost({ cookedMeat: 1 });
-      player.hunger = Math.min(100, player.hunger + 45);
-      player.hp = Math.min(player.maxHp, player.hp + 25);
+      player.hunger = Math.min(100, player.hunger + 55);
+      player.hp = Math.min(player.maxHp, player.hp + 30);
+      player.temp = Math.min(100, player.temp + 12);
       SoundEngine.playEat(false);
-      showToast('🍖 구운고기 섭취! 허기 +45, 체력 +25');
-    } else if (getTotalItemCount('potion') > 0) {
-      payCost({ potion: 1 });
-      player.temp = Math.min(100, player.temp + 65);
-      player.hp = Math.min(player.maxHp, player.hp + 35);
-      SoundEngine.playEat(true);
-      showToast('🧪 화염 온기 비약 복용! 체온 +65, 체력 +35 회복');
+      showToast('🍖 구운고기 섭취! 허기 +55, 체력 +30, 체온 +12');
     } else if (getTotalItemCount('rawMeat') > 0) {
       payCost({ rawMeat: 1 });
       player.hunger = Math.min(100, player.hunger + 20);
       SoundEngine.playEat(false);
-      showToast('🥩 생고기 섭취 (허기 +20). 모닥불에서 구우면 효율 2배!');
+      showToast('🥩 생고기 섭취 (허기 +20). 모닥불에서 구우면 훨씬 든든합니다!');
     } else {
-      showToast('인벤토리에 식량이나 물약이 없습니다!');
+      showToast('인벤토리에 고기가 없습니다!');
     }
   }
 
@@ -5072,37 +5101,37 @@
     rabbit: {
       icon: '🐇', label: '설원 흰토끼', passive: true,
       col: 0xf8fafc, eye: 0xef4444, scale: [0.55, 0.55, 0.65],
-      hp: 25, spd: 4.1, dmg: 0, meat: 1, leatherChance: 0.45, leatherQty: 1
+      hp: 25, spd: 4.3, dmg: 0, structMult: 1.0, meat: 1, leatherChance: 0.50, leatherQty: 1, boneChance: 0.40, boneQty: 1
     },
     stag: {
       icon: '🦌', label: '설원 순록', passive: true,
       col: 0x92400e, eye: 0x0f172a, scale: [0.95, 1.15, 1.2],
-      hp: 60, spd: 3.8, dmg: 0, meat: 3, leatherChance: 0.85, leatherQty: 2
-    },
-    boar: {
-      icon: '🐗', label: '송곳니 멧돼지', passive: false,
-      col: 0x57534e, eye: 0xfbbf24, scale: [0.95, 0.85, 1.05],
-      hp: 100, spd: 5.0, dmg: 10, meat: 3, leatherChance: 0.75, leatherQty: 1
+      hp: 65, spd: 4.0, dmg: 0, structMult: 1.0, meat: 3, leatherChance: 0.90, leatherQty: 2, boneChance: 0.85, boneQty: 2
     },
     wolf: {
       icon: '🐺', label: '회색 늑대', passive: false,
       col: 0x334155, eye: 0xfacc15, scale: [0.85, 0.85, 1.0],
-      hp: 70, spd: 4.8, dmg: 7, meat: 2, leatherChance: 0.55, leatherQty: 1
+      hp: 75, spd: 4.9, dmg: 8, structMult: 1.0, meat: 2, leatherChance: 0.60, leatherQty: 1, boneChance: 0.70, boneQty: 1
+    },
+    boar: {
+      icon: '🐗', label: '송곳니 멧돼지', passive: false,
+      col: 0x57534e, eye: 0xfbbf24, scale: [0.95, 0.85, 1.05],
+      hp: 125, spd: 4.7, dmg: 12, structMult: 1.35, meat: 3, leatherChance: 0.80, leatherQty: 2, boneChance: 0.85, boneQty: 2
     },
     dire: {
       icon: '🐺', label: '칠흑 다이어울프', passive: false,
       col: 0x1e1b4b, eye: 0xf43f5e, scale: [1.18, 1.18, 1.25],
-      hp: 140, spd: 4.4, dmg: 12, meat: 2, leatherChance: 0.80, leatherQty: 1
+      hp: 165, spd: 4.8, dmg: 15, structMult: 1.15, meat: 3, leatherChance: 0.85, leatherQty: 2, boneChance: 0.90, boneQty: 2
     },
     bear: {
       icon: '🐻', label: '거대 설원 곰', passive: false,
-      col: 0x451a03, eye: 0xef4444, scale: [1.55, 1.45, 1.55],
-      hp: 300, spd: 3.4, dmg: 18, meat: 4, leatherChance: 1.0, leatherQty: 2
+      col: 0x451a03, eye: 0xef4444, scale: [1.62, 1.52, 1.62],
+      hp: 380, spd: 3.7, dmg: 24, structMult: 1.50, meat: 5, leatherChance: 1.0, leatherQty: 3, boneChance: 1.0, boneQty: 4
     },
     polar_bear: {
       icon: '🐻‍❄️', label: '폭군 북극곰', passive: false,
-      col: 0xf1f5f9, eye: 0x38bdf8, scale: [1.92, 1.82, 1.95],
-      hp: 560, spd: 3.9, dmg: 30, meat: 6, leatherChance: 1.0, leatherQty: 4
+      col: 0xf1f5f9, eye: 0x38bdf8, scale: [2.02, 1.92, 2.05],
+      hp: 720, spd: 4.2, dmg: 38, structMult: 1.80, meat: 8, leatherChance: 1.0, leatherQty: 5, boneChance: 1.0, boneQty: 6
     }
   };
 
@@ -5135,9 +5164,14 @@
       spawnGroundDrop('rawMeat', targetBeast.meat, targetBeast.x, targetBeast.z);
       const gotLeather = Math.random() < targetBeast.leatherChance ? targetBeast.leatherQty : 0;
       if (gotLeather > 0) spawnGroundDrop('leather', gotLeather, targetBeast.x, targetBeast.z);
+      const gotBone = Math.random() < targetBeast.boneChance ? targetBeast.boneQty : 0;
+      if (gotBone > 0) spawnGroundDrop('bone', gotBone, targetBeast.x, targetBeast.z);
       if (isLocalAttacker) {
         player.kills++;
-        const lMsg = gotLeather > 0 ? ` (가죽 +${gotLeather} 드랍!)` : '';
+        const parts = [];
+        if (gotLeather > 0) parts.push(`가죽+${gotLeather}`);
+        if (gotBone > 0) parts.push(`뼈+${gotBone}`);
+        const lMsg = parts.length > 0 ? ` (${parts.join('·')} 드랍!)` : '';
         showToast(`${targetBeast.icon} ${targetBeast.label} 사냥!${lMsg} 바닥 전리품을 [E]로 주우세요!`);
       }
     }
@@ -5427,7 +5461,9 @@
       hp: calcHp, maxHp: calcMaxHp,
       spd: spec.spd * (spec.passive ? 1 : diffCfg.enemySpdMult),
       dmg: Math.round(spec.dmg * diffCfg.enemyDmgMult),
+      structMult: spec.structMult || 1.0,
       meat: spec.meat, leatherChance: spec.leatherChance, leatherQty: spec.leatherQty,
+      boneChance: spec.boneChance || 0.5, boneQty: spec.boneQty || 1,
       atkCd: 0, slowTimer: 0, fleeTimer: 0, provokedTimer: 0
     });
     if (!forcedId && inRoom && isHost) {
@@ -6069,7 +6105,7 @@
           else dangerBanner.textContent = '🍖 허기 위험! 식량 섭취';
         } else {
           if (lowTemp && lowHunger) dangerBanner.textContent = '⚠️ 극한 위험! 저체온증 + 극심한 허기! 모닥불과 식량이 시급합니다!';
-          else if (lowTemp) dangerBanner.textContent = '🥶 저체온증 위험! 모닥불 곁으로 이동하거나 온기 비약을 마시세요!';
+          else if (lowTemp) dangerBanner.textContent = '🥶 저체온증 위험! 모닥불 곁으로 이동하거나 구운고기를 드세요!';
           else dangerBanner.textContent = '🍖 아사 위험! [1] 키를 눌러 식량을 즉시 섭취하세요!';
         }
       } else {
@@ -6456,7 +6492,7 @@
         if (b.atkCd <= 0) {
           b.atkCd = 0.95;
           if (b.mesh.visible) SoundEngine.playBeastAttack(b.kind);
-          blockingStruct.hp -= b.dmg;
+          blockingStruct.hp -= Math.round(b.dmg * (b.structMult || 1.0));
           if (inRoom && isHost) {
             if (blockingStruct.hp <= 0) broadcastNet({ type: 'struct_destroy', uid: blockingStruct.uid });
             else broadcastNet({ type: 'struct_dmg', uid: blockingStruct.uid, hp: blockingStruct.hp });
